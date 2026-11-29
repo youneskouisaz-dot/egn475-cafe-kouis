@@ -264,11 +264,10 @@ def _render_order_form(form_data, errors=(), status=200):
 
 @app.get("/menu")
 def menu():
-    """Render available menu items from the database."""
+    """Render menu items from the database, including sold-out items."""
     rows = db.get_db().execute(
         "SELECT id, name, category, description, icon, price_cents, available "
-        "FROM menu_items WHERE available = ? ORDER BY name",
-        (1,),
+        "FROM menu_items ORDER BY name",
     ).fetchall()
 
     return render_template(

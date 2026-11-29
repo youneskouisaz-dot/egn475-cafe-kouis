@@ -25,14 +25,16 @@ are claimed.
 
 ## Eight checks
 
-### 1. Database-backed menu and availability
+### 1. Database-backed menu and sold-out visibility
 
 **Reproduce:** Open `/menu`. Confirm an available item appears with its name,
-price, and availability controls. Open its detail page. If a menu item is
-unavailable, confirm it is not offered for ordering.
+price, and ordering control. If a menu item is unavailable, confirm it remains
+visible with a Sold Out badge. Open its detail page and confirm ordering is
+disabled there too.
 
-**Expected:** Menu content and item details come from SQLite; only available
-items are offered to customers.
+**Expected:** Menu content and item details come from SQLite. Unavailable items
+remain visible with a Sold Out badge, and cannot be ordered from the list or
+detail page.
 
 ### 2. Shared create/edit validation
 

@@ -16,6 +16,9 @@
             <p class="category">{{ item.category }}</p>
             <h2><a href="{{ url_for('item_detail', item_id=item.id) }}">{{ item.name }}</a></h2>
             <p>{{ item.description }}</p>
+            {% if not item.available %}
+            <p class="availability-badge" role="status">Sold Out</p>
+            {% endif %}
           </div>
           <div class="item-actions">
             <span class="price">${{ "%d.%02d"|format(item.price_cents // 100, item.price_cents % 100) }}</span>
@@ -27,7 +30,7 @@
             <form action="{{ url_for('cart_add', item_id=item.id) }}" method="post">
               <input type="hidden" name="return_to" value="menu">
               <input type="hidden" name="quantity" value="1">
-              <button class="item-link" type="submit">Add to cart</button>
+              <button class="item-link" type="submit"{% if not item.available %} disabled{% endif %}>Add to cart</button>
             </form>
           </div>
         </article>

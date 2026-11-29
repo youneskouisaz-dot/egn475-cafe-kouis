@@ -11,12 +11,15 @@
           <p class="category">{{ item.category }}</p>
           <p>{{ item.description }}</p>
           <p class="price">${{ "%d.%02d"|format(item.price_cents // 100, item.price_cents % 100) }}</p>
+          {% if not item.available %}
+          <p class="availability-badge" role="status">Sold Out</p>
+          {% endif %}
         </div>
       </article>
       <a class="back-link" href="{{ url_for('menu') }}">← Back to Menu</a>
       <form class="detail-add-form" action="{{ url_for('cart_add', item_id=item.id) }}" method="post">
         <input type="hidden" name="return_to" value="item_detail">
         <input type="hidden" name="quantity" value="1">
-        <button type="submit">Add to cart</button>
+        <button type="submit"{% if not item.available %} disabled{% endif %}>Add to cart</button>
       </form>
 {% endblock %}

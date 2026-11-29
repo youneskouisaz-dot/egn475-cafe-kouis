@@ -573,7 +573,7 @@ class CafeRouteTests(unittest.TestCase):
         self.assertIn(b"confirm('Delete this item?')", response.data)
         self.assertGreaterEqual(response.data.count(b'class="menu-item"'), 6)
 
-    def test_menu_uses_available_database_items_in_alphabetical_order(self):
+    def test_menu_includes_available_and_unavailable_items_in_alphabetical_order(self):
         with sqlite3.connect(app.config["DATABASE"]) as connection:
             connection.execute(
                 "INSERT INTO menu_items (name, category, price_cents, available) "
@@ -592,7 +592,12 @@ class CafeRouteTests(unittest.TestCase):
         self.assertIn(b"Ajiaco Soup", response.data)
         self.assertIn(b"$12.34", response.data)
         self.assertIn(b'href="/menu/10"', response.data)
-        self.assertNotIn(b"Unavailable Special", response.data)
+        self.assertIn(b"Unavailable Special", response.data)
+        self.assertIn(b"Sold Out", response.data)
+        self.assertIn(
+            b'<button class="item-link" type="submit" disabled>Add to cart</button>',
+            response.data,
+        )
         names = [
             "Ajiaco Soup",
             "Citrus Sparkler",
@@ -603,6 +608,7 @@ class CafeRouteTests(unittest.TestCase):
             "Mango Batido",
             "Medianoche Sandwich",
             "Morning Roast",
+            "Unavailable Special",
             "Zafra Coffee",
         ]
         with sqlite3.connect(app.config["DATABASE"]) as connection:
@@ -614,6 +620,22 @@ class CafeRouteTests(unittest.TestCase):
         response = self.client.get("/menu")
         positions = [response.data.index(name.encode("utf-8")) for name in names]
         self.assertEqual(positions, sorted(positions))
+
+    def test_unavailable_item_detail_shows_sold_out_and_disables_ordering(self):
+        with sqlite3.connect(app.config["DATABASE"]) as connection:
+            connection.execute(
+                "UPDATE menu_items SET available = ? WHERE id = ?",
+                (0, 1),
+            )
+
+        response = self.client.get("/menu/1")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Sold Out", response.data)
+        self.assertIn(
+            b'<button type="submit" disabled>Add to cart</button>',
+            response.data,
+        )
 
     def test_item_detail_page_displays_item(self):
         with sqlite3.connect(app.config["DATABASE"]) as connection:

@@ -98,7 +98,7 @@ These are the **must-have features for the prototype**:
 | --- | --- |
 | `/` | Renders the existing home-page template. |
 | `/about` | Renders the existing prototype information page. |
-| `/menu`, `/menu/<int:item_id>` | Read available menu items and item details from SQLite. |
+| `/menu`, `/menu/<int:item_id>` | Display menu items and item details from SQLite; unavailable items are labeled Sold Out and cannot be ordered. |
 | `/admin/menu/new`, `/items/<int:item_id>/edit`, `/items/<int:item_id>/delete` | Create or edit menu items, and remove them when safe. Items referenced in order history are instead marked unavailable. Authentication is not enabled. |
 | `/cart`, `/order/new` | Build and review the session cart, validate customer name and current item availability, and save orders with line items. Cart quantities are whole numbers from 1 through 20, with a 20-unit per-item cap. |
 | `/kitchen`, `/orders` | Display live orders and item details from SQLite. The kitchen board advances orders through received, preparing, ready, and picked up. |
