@@ -8,40 +8,16 @@
         <h1>Start an Order</h1>
       </div>
 
-      <aside class="order-prototype-note" role="note">
-        <strong>Prototype preview:</strong> Order submission is not available yet. This form is for display only, and your details will not be saved.
-      </aside>
-
-      <form class="order-form" aria-label="Prototype order form">
-        <fieldset disabled>
-          <label for="customer-name">Customer name</label>
-          <input id="customer-name" name="customer_name" type="text" placeholder="Enter your name">
-
-          <fieldset class="order-menu-options">
-            <legend>Select menu items and quantities</legend>
-            {% for item in items %}
-              <div class="order-menu-option">
-                <label for="item-{{ item.id }}">
-                  <input id="item-{{ item.id }}" name="item_ids" type="checkbox" value="{{ item.id }}"{% if item.cart_quantity > 0 %} checked{% endif %}>
-                  <span class="order-option-icon" aria-hidden="true">{{ item.icon }}</span>
-                  <span>
-                    <strong>{{ item.name }}</strong>
-                    <small>{{ item.category }} · ${{ "%d.%02d"|format(item.price_cents // 100, item.price_cents % 100) }}</small>
-                  </span>
-                </label>
-                <label class="quantity-field" for="quantity-{{ item.id }}">
-                  Qty
-                  <input id="quantity-{{ item.id }}" name="quantity_{{ item.id }}" type="number" min="1" max="20" value="{{ item.cart_quantity if item.cart_quantity > 0 else 1 }}">
-                </label>
-              </div>
-            {% endfor %}
-          </fieldset>
-
-          <label for="order-notes">Order notes <small>(optional)</small></label>
-          <textarea id="order-notes" name="notes" rows="3" placeholder="Any special requests?"></textarea>
-          <button type="submit" disabled>Submit order (not available)</button>
-        </fieldset>
-      </form>
+      {% if errors %}
+      <div class="form-errors" role="alert">
+        <p>Please correct the following:</p>
+        <ul>
+          {% for error in errors %}
+          <li>{{ error }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
 
       <section class="order-cart-summary" aria-labelledby="order-cart-title">
         <h2 id="order-cart-title">Current cart</h2>
@@ -59,7 +35,7 @@
                 {% for item in cart_items %}
                   <tr>
                     <td>{{ item.name }}</td>
-                    <td>{{ item.cart_quantity }}</td>
+                    <td>{{ item.quantity }}</td>
                     <td>${{ "%d.%02d"|format(item.line_total_cents // 100, item.line_total_cents % 100) }}</td>
                   </tr>
                 {% endfor %}
@@ -76,4 +52,11 @@
           <p>Your cart is empty. Browse the <a href="{{ url_for('menu') }}">full menu</a> to see the available items.</p>
         {% endif %}
       </section>
+
+      <form class="order-form" method="post" action="{{ url_for('order_new') }}">
+        <label for="customer-name">Customer name</label>
+        <input id="customer-name" name="customer_name" type="text" required
+               value="{{ form_data.get('customer_name', '') }}">
+        <button type="submit"{% if not cart_items %} disabled{% endif %}>Place Order</button>
+      </form>
 {% endblock %}

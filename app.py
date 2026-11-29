@@ -1,5 +1,6 @@
 import os
 import secrets
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
 from flask import Flask, abort, flash, redirect, render_template, request, session, url_for
@@ -22,76 +23,12 @@ MENU_CATEGORIES = (
 
 TODAY_MENU_IDS = (7, 8, 9)
 
-SAMPLE_KITCHEN_ORDERS = [
-    {
-        "id": 1043,
-        "customer_name": "Sofia M.",
-        "items": [
-            {"name": "Guava Pastry", "quantity": 2},
-            {"name": "Café con Leche", "quantity": 1},
-        ],
-        "status": "Pending",
-        "order_time": "1:28 PM",
-    },
-    {
-        "id": 1042,
-        "customer_name": "Mateo R.",
-        "items": [
-            {"name": "Cuban Sandwich", "quantity": 1},
-            {"name": "Cortadito", "quantity": 2},
-        ],
-        "status": "Preparing",
-        "order_time": "1:24 PM",
-    },
-    {
-        "id": 1041,
-        "customer_name": "Lucia P.",
-        "items": [
-            {"name": "Medianoche Sandwich", "quantity": 1},
-            {"name": "Citrus Sparkler", "quantity": 1},
-        ],
-        "status": "Ready",
-        "order_time": "1:10 PM",
-    },
-]
-
-KITCHEN_STATUSES = ("Pending", "Preparing", "Ready")
-
-SAMPLE_ORDER_HISTORY = [
-    {
-        "id": 1042,
-        "customer_name": "Elena Garcia",
-        "order_date": "Nov 14, 2026 · 1:24 PM",
-        "items": [
-            {"name": "Café con Leche", "quantity": 1, "price_cents": 350},
-            {"name": "Cuban Sandwich", "quantity": 1, "price_cents": 850},
-        ],
-        "total_cents": 1200,
-        "status": "Preparing",
-    },
-    {
-        "id": 1041,
-        "customer_name": "Marcus Lee",
-        "order_date": "Nov 14, 2026 · 12:10 PM",
-        "items": [
-            {"name": "Guava Pastry", "quantity": 1, "price_cents": 300},
-            {"name": "Cortadito", "quantity": 2, "price_cents": 275},
-        ],
-        "total_cents": 850,
-        "status": "Ready",
-    },
-    {
-        "id": 1040,
-        "customer_name": "Isabella Cruz",
-        "order_date": "Nov 13, 2026 · 4:30 PM",
-        "items": [
-            {"name": "Cortadito", "quantity": 1, "price_cents": 275},
-            {"name": "Cuban Sandwich", "quantity": 1, "price_cents": 850},
-        ],
-        "total_cents": 1125,
-        "status": "Completed",
-    },
-]
+NEXT_STATUS = {
+    "received": "preparing",
+    "preparing": "ready",
+    "ready": "picked up",
+    "picked up": None,
+}
 
 
 @app.get("/")
@@ -117,15 +54,11 @@ def about():
 
 @app.get("/kitchen")
 def kitchen():
-    """Render the display-only sample kitchen board."""
-    orders_by_status = {
-        status: [
-            order
-            for order in SAMPLE_KITCHEN_ORDERS
-            if order["status"] == status
-        ]
-        for status in KITCHEN_STATUSES
-    }
+    """Render database orders grouped by their preparation status."""
+    orders_by_status = {status: [] for status in NEXT_STATUS}
+    for order in _get_orders():
+        orders_by_status.setdefault(order["status"], []).append(order)
+
     return render_template(
         "kitchen.html",
         page_title="Kitchen Board | Café Calle Ocho",
@@ -135,38 +68,197 @@ def kitchen():
 
 @app.get("/orders")
 def orders():
-    """Render the static sample order history."""
+    """Render the database-backed order history."""
     return render_template(
         "orders.html",
         page_title="Order History | Café Calle Ocho",
-        orders=SAMPLE_ORDER_HISTORY,
+        orders=_get_orders(),
     )
 
 
-@app.get("/order/new")
+@app.post("/orders/<int:order_id>/status")
+def update_order_status(order_id):
+    database = db.get_db()
+    order = database.execute(
+        "SELECT status FROM orders WHERE id = ?",
+        (order_id,),
+    ).fetchone()
+    if order is None:
+        abort(404)
+
+    next_status = NEXT_STATUS.get(order["status"])
+    requested_status = request.form.get("next_status")
+    if next_status is None or requested_status != next_status:
+        flash("That status change is not allowed. Refresh the kitchen board and try again.")
+        return redirect(url_for("kitchen"))
+
+    cursor = database.execute(
+        "UPDATE orders SET status = ? WHERE id = ? AND status = ?",
+        (next_status, order_id, order["status"]),
+    )
+    if cursor.rowcount != 1:
+        flash("This order was updated elsewhere. Refresh the kitchen board.")
+        return redirect(url_for("kitchen"))
+
+    database.commit()
+    flash(f"Order #{order_id} updated to {next_status}.")
+    return redirect(url_for("kitchen"))
+
+
+def _get_orders():
+    rows = db.get_db().execute(
+        """
+        SELECT orders.id, orders.customer_name, orders.status, orders.created_at,
+               order_items.quantity, menu_items.name AS item_name,
+               menu_items.price_cents AS item_price_cents
+        FROM orders
+        LEFT JOIN order_items ON order_items.order_id = orders.id
+        LEFT JOIN menu_items ON menu_items.id = order_items.menu_item_id
+        ORDER BY orders.created_at DESC, orders.id DESC, order_items.id
+        """
+    ).fetchall()
+    orders_by_id = {}
+
+    for row in rows:
+        order = orders_by_id.get(row["id"])
+        if order is None:
+            created_at = datetime.fromisoformat(row["created_at"])
+            order_time = created_at.strftime("%I:%M %p").lstrip("0")
+            order = {
+                "id": row["id"],
+                "customer_name": row["customer_name"],
+                "status": row["status"],
+                "next_status": NEXT_STATUS.get(row["status"]),
+                "order_date": (
+                    f"{created_at.strftime('%b')} {created_at.day}, "
+                    f"{created_at.year} · {order_time}"
+                ),
+                "order_time": order_time,
+                "items": [],
+                "total_cents": 0,
+            }
+            orders_by_id[row["id"]] = order
+
+        if row["quantity"] is not None:
+            item_price_cents = row["item_price_cents"] or 0
+            order["items"].append(
+                {
+                    "name": row["item_name"] or "Unavailable menu item",
+                    "quantity": row["quantity"],
+                    "price_cents": item_price_cents,
+                }
+            )
+            order["total_cents"] += item_price_cents * row["quantity"]
+
+    return list(orders_by_id.values())
+
+
+@app.route("/order/new", methods=("GET", "POST"))
 def order_new():
-    """Render a display-only prototype order form."""
+    """Render the cart and submit an order after validating it server-side."""
+    form_data = {"customer_name": request.form.get("customer_name", "")}
+    if request.method == "GET":
+        return _render_order_form(form_data)
+
+    customer_name = form_data["customer_name"].strip()
+    errors = []
+    if not customer_name:
+        errors.append("Enter your name before placing the order.")
+
+    stored_cart = session.get("cart", {})
+    if not isinstance(stored_cart, dict):
+        stored_cart = {}
+    if not stored_cart:
+        errors.append("Add at least one available menu item before placing the order.")
+
+    cart_quantities = {}
+    for item_key, quantity in stored_cart.items():
+        try:
+            item_id = int(item_key)
+        except (TypeError, ValueError):
+            item_id = 0
+        if item_id <= 0 or str(item_id) != item_key:
+            errors.append("Your cart contains an invalid menu item.")
+            continue
+        if type(quantity) is not int or not 1 <= quantity <= 20:
+            errors.append("Cart quantities must be whole numbers from 1 to 20.")
+            continue
+        cart_quantities[item_id] = quantity
+
+    if errors:
+        return _render_order_form(form_data, errors=errors, status=400)
+
+    database = db.get_db()
+    database.execute("BEGIN IMMEDIATE")
+    current_items = database.execute(
+        "SELECT id, name, price_cents, available FROM menu_items"
+    ).fetchall()
+    items_by_id = {item["id"]: item for item in current_items}
+    for item_id in cart_quantities:
+        item = items_by_id.get(item_id)
+        if item is None or not item["available"]:
+            item_name = item["name"] if item is not None else f"Menu item #{item_id}"
+            errors.append(
+                f"{item_name} is no longer available. Remove it from your cart before placing the order."
+            )
+
+    if errors:
+        database.rollback()
+        return _render_order_form(form_data, errors=errors, status=400)
+
+    user = database.execute(
+        "SELECT id FROM users ORDER BY id LIMIT 1"
+    ).fetchone()
+    if user is None:
+        database.rollback()
+        errors.append("The order cannot be placed because no customer account exists.")
+        return _render_order_form(form_data, errors=errors, status=400)
+
+    order_cursor = database.execute(
+        "INSERT INTO orders (user_id, customer_name, status) VALUES (?, ?, ?)",
+        (user["id"], customer_name, "received"),
+    )
+    order_id = order_cursor.lastrowid
+    database.executemany(
+        "INSERT INTO order_items (order_id, menu_item_id, quantity) "
+        "VALUES (?, ?, ?)",
+        [
+            (order_id, item_id, quantity)
+            for item_id, quantity in cart_quantities.items()
+        ],
+    )
+    database.commit()
+    session["cart"] = {}
+    flash(f"Order #{order_id} placed successfully.")
+    return redirect(url_for("orders"))
+
+
+def _render_order_form(form_data, errors=(), status=200):
     rows = _get_available_menu_items()
     cart_quantities = _clean_cart_quantities(rows)
-    items = [
+    cart_items = [
         {
             **dict(item),
-            "cart_quantity": cart_quantities.get(str(item["id"]), 0),
+            "quantity": cart_quantities[str(item["id"])],
             "line_total_cents": (
-                item["price_cents"] * cart_quantities.get(str(item["id"]), 0)
+                item["price_cents"] * cart_quantities[str(item["id"])]
             ),
         }
         for item in rows
+        if str(item["id"]) in cart_quantities
     ]
-    cart_items = [item for item in items if item["cart_quantity"] > 0]
     cart_total_cents = sum(item["line_total_cents"] for item in cart_items)
 
-    return render_template(
-        "order_new.html",
-        page_title="Start an Order | Café Calle Ocho",
-        items=items,
-        cart_items=cart_items,
-        cart_total_cents=cart_total_cents,
+    return (
+        render_template(
+            "order_new.html",
+            page_title="Start an Order | Café Calle Ocho",
+            form_data=form_data,
+            errors=errors,
+            cart_items=cart_items,
+            cart_total_cents=cart_total_cents,
+        ),
+        status,
     )
 
 
@@ -442,8 +534,14 @@ def _redirect_after_cart_add(item_id, return_to):
 def cart_remove(item_id):
     """Remove a menu item from the current session's cart."""
     cart_quantities = session.get("cart", {})
-    cart_quantities.pop(str(item_id), None)
+    if not isinstance(cart_quantities, dict):
+        cart_quantities = {}
+    item_key = str(item_id)
+    removed = item_key in cart_quantities
+    cart_quantities.pop(item_key, None)
     session["cart"] = cart_quantities
+    if removed:
+        flash("Item removed from your cart.")
     return redirect(url_for("cart"))
 
 

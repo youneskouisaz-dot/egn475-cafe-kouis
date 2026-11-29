@@ -7,16 +7,16 @@
       <div class="kitchen-heading">
         <div>
           <h1>Kitchen Board</h1>
-          <p>Sample orders for the Café Calle Ocho kitchen.</p>
+          <p>Current orders for the Café Calle Ocho kitchen.</p>
         </div>
         <a class="kitchen-menu-link" href="{{ url_for('menu') }}">Back to Menu</a>
       </div>
 
       <section class="kitchen-columns" aria-label="Orders grouped by preparation status">
         {% for status, orders in orders_by_status.items() %}
-          <section class="kitchen-column" aria-labelledby="status-{{ status|lower }}">
-            <h2 id="status-{{ status|lower }}">
-              {{ status }}
+          <section class="kitchen-column" aria-labelledby="status-{{ status|lower|replace(' ', '-') }}">
+            <h2 id="status-{{ status|lower|replace(' ', '-') }}">
+              {{ status|title }}
               <span class="kitchen-order-count">{{ orders|length }}</span>
             </h2>
             {% if orders %}
@@ -34,19 +34,20 @@
                       <li>{{ item.quantity }} × {{ item.name }}</li>
                     {% endfor %}
                   </ul>
-                  <p class="ticket-status status-{{ order.status|lower }}">
-                    {% if order.status == "Pending" %}
-                      Waiting to start
-                    {% elif order.status == "Preparing" %}
-                      In preparation
-                    {% elif order.status == "Ready" %}
-                      Ready for pickup
-                    {% endif %}
+                  <p class="ticket-status status-{{ order.status|replace(' ', '-') }}">
+                    {{ order.status|title }}
                   </p>
+                  {% if order.next_status %}
+                    <form action="{{ url_for('update_order_status', order_id=order.id) }}" method="post">
+                      <button type="submit" name="next_status" value="{{ order.next_status }}">
+                        Mark {{ order.next_status|title }}
+                      </button>
+                    </form>
+                  {% endif %}
                 </article>
               {% endfor %}
             {% else %}
-              <p class="empty-kitchen-column">No sample orders.</p>
+              <p class="empty-kitchen-column">No orders in this status.</p>
             {% endif %}
           </section>
         {% endfor %}

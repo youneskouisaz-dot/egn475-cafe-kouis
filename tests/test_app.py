@@ -105,58 +105,196 @@ class CafeRouteTests(unittest.TestCase):
         self.assertIn(b"Caf\xc3\xa9 Calle Ocho is a small EGN475 practice project.", response.data)
         self.assertIn(b'href="/"', response.data)
 
-    def test_kitchen_board_uses_shared_layout_and_displays_sample_orders(self):
+    def test_flash_messages_render_once_on_every_base_template_page(self):
+        paths = (
+            "/",
+            "/about",
+            "/kitchen",
+            "/orders",
+            "/order/new",
+            "/menu",
+            "/menu/1",
+            "/admin/menu/new",
+            "/items/1/edit",
+            "/cart",
+        )
+        for index, path in enumerate(paths):
+            marker = f"flash-once-{index}"
+            with self.client.session_transaction() as session:
+                session["_flashes"] = [("message", marker)]
+
+            response = self.client.get(path)
+
+            self.assertEqual(response.status_code, 200, path)
+            self.assertEqual(response.data.count(marker.encode()), 1, path)
+
+    def test_kitchen_board_uses_shared_layout_and_database_orders(self):
         response = self.client.get("/kitchen")
 
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'<a class="brand" href="/">Caf\xc3\xa9 Calle Ocho</a>', response.data)
         self.assertIn(b'href="/kitchen">Kitchen Board</a>', response.data)
         self.assertIn(b"Kitchen Board", response.data)
+        self.assertIn(b"Received", response.data)
         self.assertIn(b"Order #1043", response.data)
         self.assertIn(b"Sofia M.", response.data)
         self.assertIn(b"2 \xc3\x97 Guava Pastry", response.data)
+        self.assertIn(b"Mark Preparing", response.data)
         self.assertIn(b"Order #1042", response.data)
         self.assertIn(b"Mateo R.", response.data)
         self.assertIn(b"Preparing", response.data)
+        self.assertIn(b"Mark Ready", response.data)
         self.assertIn(b"Order #1041", response.data)
         self.assertIn(b"Lucia P.", response.data)
-        self.assertIn(b"Ready for pickup", response.data)
+        self.assertIn(b"Mark Picked Up", response.data)
 
-    def test_order_history_uses_shared_layout_and_displays_all_sample_orders(self):
+    def test_order_history_uses_shared_layout_and_database_orders(self):
         response = self.client.get("/orders")
 
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'<a class="brand" href="/">Caf\xc3\xa9 Calle Ocho</a>', response.data)
         self.assertIn(b'href="/orders">Order History</a>', response.data)
-        self.assertIn(b"Elena Garcia", response.data)
-        self.assertIn(b"#1042", response.data)
+        self.assertIn(b"Sofia M.", response.data)
+        self.assertIn(b"#1043", response.data)
+        self.assertIn(b"$9.50", response.data)
+        self.assertIn(b"Received", response.data)
+        self.assertIn(b"Mateo R.", response.data)
         self.assertIn(b"Caf\xc3\xa9 con Leche", response.data)
-        self.assertIn(b"$12.00", response.data)
+        self.assertIn(b"$14.00", response.data)
         self.assertIn(b"Preparing", response.data)
-        self.assertIn(b"Marcus Lee", response.data)
+        self.assertIn(b"Lucia P.", response.data)
         self.assertIn(b"#1041", response.data)
-        self.assertIn(b"$8.50", response.data)
+        self.assertIn(b"$12.75", response.data)
         self.assertIn(b"Ready", response.data)
-        self.assertIn(b"Isabella Cruz", response.data)
-        self.assertIn(b"#1040", response.data)
-        self.assertIn(b"$11.25", response.data)
-        self.assertIn(b"Completed", response.data)
 
-    def test_order_form_uses_shared_layout_and_displays_sample_menu(self):
+    def test_schema_uses_only_lowercase_order_status_values(self):
+        with sqlite3.connect(app.config["DATABASE"]) as connection:
+            statuses = connection.execute(
+                "SELECT status FROM orders ORDER BY id"
+            ).fetchall()
+            with self.assertRaises(sqlite3.IntegrityError):
+                connection.execute(
+                    "UPDATE orders SET status = ? WHERE id = ?",
+                    ("Pending", 1043),
+                )
+
+        self.assertEqual(statuses, [("ready",), ("preparing",), ("received",)])
+
+    def test_order_status_route_allows_every_valid_transition(self):
+        transitions = (
+            ("preparing", "preparing"),
+            ("ready", "ready"),
+            ("picked up", "picked up"),
+        )
+        for requested_status, expected_status in transitions:
+            response = self.client.post(
+                "/orders/1043/status",
+                data={"next_status": requested_status},
+            )
+            self.assertEqual(response.status_code, 302)
+            self.assertEqual(response.headers["Location"], "/kitchen")
+            with sqlite3.connect(app.config["DATABASE"]) as connection:
+                status = connection.execute(
+                    "SELECT status FROM orders WHERE id = ?",
+                    (1043,),
+                ).fetchone()[0]
+            self.assertEqual(status, expected_status)
+
+        response = self.client.get("/kitchen")
+        self.assertIn(b'class="ticket-status status-picked-up"', response.data)
+        self.assertNotIn(b'action="/orders/1043/status"', response.data)
+
+    def test_order_status_route_rejects_skipped_backward_and_terminal_changes(self):
+        invalid_submissions = ("received", "ready", "picked up", "invalid", "")
+        for requested_status in invalid_submissions:
+            with self.subTest(current="received", requested=requested_status):
+                response = self.client.post(
+                    "/orders/1043/status",
+                    data={"next_status": requested_status},
+                )
+                self.assertEqual(response.status_code, 302)
+                with sqlite3.connect(app.config["DATABASE"]) as connection:
+                    status = connection.execute(
+                        "SELECT status FROM orders WHERE id = ?",
+                        (1043,),
+                    ).fetchone()[0]
+                self.assertEqual(status, "received")
+
+        with sqlite3.connect(app.config["DATABASE"]) as connection:
+            connection.execute(
+                "UPDATE orders SET status = ? WHERE id = ?",
+                ("preparing", 1043),
+            )
+        response = self.client.post(
+            "/orders/1043/status",
+            data={"next_status": "received"},
+        )
+        self.assertEqual(response.status_code, 302)
+        with sqlite3.connect(app.config["DATABASE"]) as connection:
+            connection.execute(
+                "UPDATE orders SET status = ? WHERE id = ?",
+                ("picked up", 1043),
+            )
+        response = self.client.post(
+            "/orders/1043/status",
+            data={"next_status": "preparing"},
+        )
+        self.assertEqual(response.status_code, 302)
+        with sqlite3.connect(app.config["DATABASE"]) as connection:
+            status = connection.execute(
+                "SELECT status FROM orders WHERE id = ?",
+                (1043,),
+            ).fetchone()[0]
+        self.assertEqual(status, "picked up")
+
+    def test_order_status_route_rejects_stale_submissions(self):
+        response = self.client.post(
+            "/orders/1043/status",
+            data={"next_status": "preparing"},
+        )
+        self.assertEqual(response.status_code, 302)
+
+        response = self.client.post(
+            "/orders/1043/status",
+            data={"next_status": "preparing"},
+        )
+        self.assertEqual(response.status_code, 302)
+        with sqlite3.connect(app.config["DATABASE"]) as connection:
+            status = connection.execute(
+                "SELECT status FROM orders WHERE id = ?",
+                (1043,),
+            ).fetchone()[0]
+        self.assertEqual(status, "preparing")
+        response = self.client.get("/kitchen")
+        self.assertIn(b"That status change is not allowed.", response.data)
+
+    def test_order_status_route_returns_404_for_missing_order(self):
+        response = self.client.post(
+            "/orders/999999/status",
+            data={"next_status": "preparing"},
+        )
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_order_status_route_does_not_allow_get(self):
+        response = self.client.get("/orders/1043/status")
+
+        self.assertEqual(response.status_code, 405)
+
+    def test_order_form_uses_shared_layout_and_can_submit(self):
         response = self.client.get("/order/new")
 
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'<a class="brand" href="/">Caf\xc3\xa9 Calle Ocho</a>', response.data)
         self.assertIn(b'href="/order/new">Order Form</a>', response.data)
-        self.assertIn(b'<form class="order-form"', response.data)
-        self.assertIn(b'name="customer_name"', response.data)
-        self.assertIn(b'name="item_ids"', response.data)
-        self.assertIn(b'name="quantity_1"', response.data)
-        self.assertIn(b'name="notes"', response.data)
-        self.assertIn(b"Caf\xc3\xa9 con Leche", response.data)
-        self.assertIn(b"$3.50", response.data)
-        self.assertIn(b"Order submission is not available yet", response.data)
-        self.assertIn(b"disabled>Submit order (not available)", response.data)
+        self.assertIn(
+            b'<form class="order-form" method="post" action="/order/new">',
+            response.data,
+        )
+        self.assertIn(b'name="customer_name" type="text" required', response.data)
+        self.assertIn(b"Your cart is empty.", response.data)
+        self.assertIn(b">Place Order</button>", response.data)
+        self.assertNotIn(b"Order submission is not available yet", response.data)
 
     def test_order_form_previews_cart_quantities_and_total(self):
         self.client.post("/cart/add/1", data={"quantity": "1"})
@@ -166,13 +304,135 @@ class CafeRouteTests(unittest.TestCase):
         response = self.client.get("/order/new")
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b'value="1" checked', response.data)
-        self.assertIn(
-            b'name="quantity_1" type="number" min="1" max="20" value="2"',
-            response.data,
-        )
+        self.assertIn(b"Caf\xc3\xa9 con Leche", response.data)
+        self.assertIn(b"<td>2</td>", response.data)
         self.assertIn(b"Morning Roast", response.data)
         self.assertIn(b"$10.25", response.data)
+        self.assertIn(b">Place Order</button>", response.data)
+
+    def test_order_submission_creates_order_and_redirects_with_confirmation(self):
+        self.client.post("/cart/add/1", data={"quantity": "2"})
+        self.client.post("/cart/add/7", data={"quantity": "1"})
+
+        response = self.client.post(
+            "/order/new",
+            data={"customer_name": "Test Customer"},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["Location"], "/orders")
+        with sqlite3.connect(app.config["DATABASE"]) as connection:
+            order_id, user_id, customer_name, status = connection.execute(
+                "SELECT id, user_id, customer_name, status FROM orders "
+                "WHERE customer_name = ? ORDER BY id DESC LIMIT 1",
+                ("Test Customer",),
+            ).fetchone()
+            order_items = connection.execute(
+                "SELECT menu_item_id, quantity FROM order_items "
+                "WHERE order_id = ? ORDER BY menu_item_id",
+                (order_id,),
+            ).fetchall()
+        self.assertGreater(user_id, 0)
+        self.assertEqual(customer_name, "Test Customer")
+        self.assertEqual(status, "received")
+        self.assertEqual(order_items, [(1, 2), (7, 1)])
+        with self.client.session_transaction() as session:
+            self.assertEqual(session["cart"], {})
+
+        response = self.client.get("/orders")
+        confirmation = f"Order #{order_id} placed successfully.".encode()
+        self.assertEqual(response.data.count(confirmation), 1)
+        self.assertIn(b"Test Customer", response.data)
+
+    def test_order_submission_rejects_empty_name_and_preserves_cart_and_value(self):
+        self.client.post("/cart/add/1", data={"quantity": "2"})
+        with sqlite3.connect(app.config["DATABASE"]) as connection:
+            initial_order_count = connection.execute(
+                "SELECT COUNT(*) FROM orders"
+            ).fetchone()[0]
+
+        response = self.client.post(
+            "/order/new",
+            data={"customer_name": "   "},
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn(b"Enter your name before placing the order.", response.data)
+        self.assertIn(b'value="   "', response.data)
+        with self.client.session_transaction() as session:
+            self.assertEqual(session["cart"], {"1": 2})
+        with sqlite3.connect(app.config["DATABASE"]) as connection:
+            self.assertEqual(
+                connection.execute("SELECT COUNT(*) FROM orders").fetchone()[0],
+                initial_order_count,
+            )
+
+    def test_order_submission_rejects_an_empty_cart(self):
+        response = self.client.post(
+            "/order/new",
+            data={"customer_name": "Test Customer"},
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn(
+            b"Add at least one available menu item before placing the order.",
+            response.data,
+        )
+        self.assertIn(b'value="Test Customer"', response.data)
+        with sqlite3.connect(app.config["DATABASE"]) as connection:
+            self.assertEqual(
+                connection.execute("SELECT COUNT(*) FROM orders").fetchone()[0],
+                3,
+            )
+
+    def test_order_submission_rejects_invalid_quantity(self):
+        self.client.post("/cart/add/1", data={"quantity": "2"})
+        with self.client.session_transaction() as session:
+            session["cart"] = {"1": 21}
+
+        response = self.client.post(
+            "/order/new",
+            data={"customer_name": "Test Customer"},
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn(
+            b"Cart quantities must be whole numbers from 1 to 20.",
+            response.data,
+        )
+        with sqlite3.connect(app.config["DATABASE"]) as connection:
+            self.assertEqual(
+                connection.execute("SELECT COUNT(*) FROM orders").fetchone()[0],
+                3,
+            )
+
+    def test_order_submission_rejects_items_that_became_unavailable(self):
+        self.client.post("/cart/add/1", data={"quantity": "1"})
+        self.client.post("/cart/add/7", data={"quantity": "2"})
+        with sqlite3.connect(app.config["DATABASE"]) as connection:
+            connection.execute(
+                "UPDATE menu_items SET available = ? WHERE id = ?",
+                (0, 7),
+            )
+
+        response = self.client.post(
+            "/order/new",
+            data={"customer_name": "Test Customer"},
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn(
+            b"Morning Roast is no longer available.",
+            response.data,
+        )
+        self.assertIn(b'value="Test Customer"', response.data)
+        with sqlite3.connect(app.config["DATABASE"]) as connection:
+            self.assertEqual(
+                connection.execute("SELECT COUNT(*) FROM orders").fetchone()[0],
+                3,
+            )
+        with self.client.session_transaction() as session:
+            self.assertEqual(session["cart"], {"1": 1})
 
     def test_home_cart_and_order_form_use_database_menu_data(self):
         with sqlite3.connect(app.config["DATABASE"]) as connection:
@@ -199,7 +459,6 @@ class CafeRouteTests(unittest.TestCase):
 
         response = self.client.get("/order/new")
         self.assertIn(b"Database Roast", response.data)
-        self.assertIn(b"$5.25", response.data)
         self.assertIn(b"$10.50", response.data)
 
     def test_cart_add_rejects_invalid_quantities_and_preserves_existing_cart(self):
@@ -249,6 +508,22 @@ class CafeRouteTests(unittest.TestCase):
             response.data,
         )
         self.assertIn(b"Quantity: 20", response.data)
+
+    def test_cart_remove_uses_post_redirect_get_and_flashes_once(self):
+        self.client.post("/cart/add/7", data={"quantity": "2"})
+
+        response = self.client.post("/cart/remove/7")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["Location"], "/cart")
+        with self.client.session_transaction() as session:
+            self.assertEqual(session["cart"], {})
+
+        response = self.client.get("/cart")
+        self.assertEqual(response.data.count(b"Item removed from your cart."), 1)
+        self.assertIn(b"Your cart is empty.", response.data)
+        response = self.client.get("/cart")
+        self.assertNotIn(b"Item removed from your cart.", response.data)
 
     def test_cart_add_rejects_unavailable_items_and_cleans_stale_cart_entries(self):
         self.client.post("/cart/add/6", data={"quantity": "3"})
@@ -800,6 +1075,119 @@ class MenuDisplayMigrationTests(unittest.TestCase):
                 (2, "Custom Special", "Seasonal", 999, 1, "", ""),
             ],
         )
+
+
+class OrderStatusMigrationTests(unittest.TestCase):
+    def setUp(self):
+        self.migration_path = (
+            Path(__file__).parents[1]
+            / "migrations"
+            / "migrate_order_statuses.py"
+        )
+
+    def test_migration_refuses_to_create_a_missing_database(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            database_path = Path(temporary_directory) / "missing.sqlite"
+            result = subprocess.run(
+                [sys.executable, str(self.migration_path), str(database_path)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertFalse(database_path.exists())
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Database does not exist", result.stderr)
+
+    def test_migration_normalizes_statuses_without_losing_records(self):
+        expected_statuses = (
+            (1, "received"),
+            (2, "preparing"),
+            (3, "ready"),
+            (4, "picked up"),
+            (5, "picked up"),
+        )
+        legacy_statuses = (
+            (1, "Sofia", "Pending"),
+            (2, "Mateo", "Preparing"),
+            (3, "Lucia", "Ready"),
+            (4, "Elena", "Picked Up"),
+            (5, "Marcus", "Completed"),
+        )
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            database_path = Path(temporary_directory) / "legacy.sqlite"
+            with sqlite3.connect(database_path) as connection:
+                connection.executescript(
+                    """
+                    CREATE TABLE orders (
+                        id INTEGER PRIMARY KEY,
+                        customer_name TEXT NOT NULL,
+                        status TEXT NOT NULL
+                    );
+                    CREATE TABLE order_items (
+                        id INTEGER PRIMARY KEY,
+                        order_id INTEGER NOT NULL,
+                        quantity INTEGER NOT NULL
+                    );
+                    """
+                )
+                connection.executemany(
+                    "INSERT INTO orders (id, customer_name, status) "
+                    "VALUES (?, ?, ?)",
+                    legacy_statuses,
+                )
+                connection.execute(
+                    "INSERT INTO order_items (id, order_id, quantity) "
+                    "VALUES (?, ?, ?)",
+                    (1, 1, 2),
+                )
+
+            for _ in range(2):
+                subprocess.run(
+                    [sys.executable, str(self.migration_path), str(database_path)],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+
+            with sqlite3.connect(database_path) as connection:
+                orders = connection.execute(
+                    "SELECT id, status FROM orders ORDER BY id"
+                ).fetchall()
+                customers = connection.execute(
+                    "SELECT COUNT(*) FROM orders"
+                ).fetchone()[0]
+                order_items = connection.execute(
+                    "SELECT order_id, quantity FROM order_items"
+                ).fetchall()
+
+        self.assertEqual(orders, list(expected_statuses))
+        self.assertEqual(customers, 5)
+        self.assertEqual(order_items, [(1, 2)])
+
+    def test_migration_rejects_unknown_status_without_partial_changes(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            database_path = Path(temporary_directory) / "legacy.sqlite"
+            with sqlite3.connect(database_path) as connection:
+                connection.execute(
+                    "CREATE TABLE orders (id INTEGER PRIMARY KEY, status TEXT NOT NULL)"
+                )
+                connection.executemany(
+                    "INSERT INTO orders (id, status) VALUES (?, ?)",
+                    ((1, "Pending"), (2, "Cancelled")),
+                )
+
+            result = subprocess.run(
+                [sys.executable, str(self.migration_path), str(database_path)],
+                capture_output=True,
+                text=True,
+            )
+            with sqlite3.connect(database_path) as connection:
+                statuses = connection.execute(
+                    "SELECT id, status FROM orders ORDER BY id"
+                ).fetchall()
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(statuses, [(1, "Pending"), (2, "Cancelled")])
 
 
 if __name__ == "__main__":

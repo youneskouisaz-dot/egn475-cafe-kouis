@@ -26,7 +26,8 @@ CREATE TABLE orders (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL,
     customer_name TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'Pending',
+    status TEXT NOT NULL DEFAULT 'received'
+        CHECK (status IN ('received', 'preparing', 'ready', 'picked up')),
     notes TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE RESTRICT
@@ -60,9 +61,9 @@ VALUES
     (9, 'Citrus Sparkler', 'Cold Drinks', 'Fresh orange, lemon, and sparkling water over ice.', '🍊', 400, 1);
 
 INSERT INTO orders (id, user_id, customer_name, status, notes, created_at) VALUES
-    (1043, 1, 'Sofia M.', 'Pending', '', '2026-11-22 13:28:00'),
-    (1042, 2, 'Mateo R.', 'Preparing', '', '2026-11-22 13:24:00'),
-    (1041, 3, 'Lucia P.', 'Ready', '', '2026-11-22 13:10:00');
+    (1043, 1, 'Sofia M.', 'received', '', '2026-11-22 13:28:00'),
+    (1042, 2, 'Mateo R.', 'preparing', '', '2026-11-22 13:24:00'),
+    (1041, 3, 'Lucia P.', 'ready', '', '2026-11-22 13:10:00');
 
 INSERT INTO order_items (order_id, menu_item_id, quantity) VALUES
     (1043, 3, 2),

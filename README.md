@@ -13,7 +13,7 @@
 
 </div>
 
-> **Scope note:** This application began as the Assignment 1.1 Café Kouis starter and now includes the Café Calle Ocho prototype: a SQLite-backed menu, session cart, display-only order and kitchen pages, and unauthenticated staff menu-item creation and editing forms. Order submission, status updates, and authentication are not implemented.
+> **Scope note:** This application began as the Assignment 1.1 Café Kouis starter and now includes the Café Calle Ocho prototype: a SQLite-backed menu, session cart, order submission, database-backed kitchen and order-history pages, and unauthenticated staff menu-item creation, editing, and deletion. Authentication is not implemented.
 
 ## Contents
 
@@ -32,7 +32,7 @@
 
 Café Calle Ocho is a proposed small web prototype for a Cuban café in Little Havana, Miami. Its intended workflow connects a customer-facing menu and ordering experience with a simple kitchen order board. Customers would be able to follow an order from placement through pickup, while staff would see clear tickets and status changes.
 
-This repository is an **EGN475 educational project**, not a production ordering service. The current prototype includes a SQLite-backed menu, session cart, sample kitchen and order-history pages, and unauthenticated staff forms for adding and editing menu items. Order submission and kitchen status updates remain future development.
+This repository is an **EGN475 educational project**, not a production ordering service. The current prototype includes a SQLite-backed menu, a validated session cart and checkout, database-backed kitchen and order-history pages, and unauthenticated staff forms for adding, editing, and safely deleting menu items.
 
 ## Why Option A
 
@@ -66,7 +66,7 @@ I chose **Option A — Café Calle Ocho** because a café ordering workflow is p
 
 ## Prototype scope
 
-These are the **must-have features for the planned prototype**. Some are implemented in display-only or prototype form; current behavior is listed below.
+These are the **must-have features for the prototype**:
 
 1. Browse the café menu.
 2. Select menu items.
@@ -100,14 +100,17 @@ These are the **must-have features for the planned prototype**. Some are impleme
 | `/about` | Renders the existing prototype information page. |
 | `/menu`, `/menu/<int:item_id>` | Read available menu items and item details from SQLite. |
 | `/admin/menu/new`, `/items/<int:item_id>/edit`, `/items/<int:item_id>/delete` | Create or edit menu items, and remove them when safe. Items referenced in order history are instead marked unavailable. Authentication is not enabled. |
-| `/cart`, `/order/new` | Build the session cart and display-only order preview from available SQLite menu items. Cart additions accept whole-number quantities from 1 through 20, with a 20-unit per-item cap. |
-| `/kitchen`, `/orders` | Render static sample kitchen tickets and order history. |
+| `/cart`, `/order/new` | Build and review the session cart, validate customer name and current item availability, and save orders with line items. Cart quantities are whole numbers from 1 through 20, with a 20-unit per-item cap. |
+| `/kitchen`, `/orders` | Display live orders and item details from SQLite. The kitchen board advances orders through received, preparing, ready, and picked up. |
+| `/orders/<int:order_id>/status` | Accepts POST requests for only the next allowed order status; stale or skipped transitions are rejected. |
 
 The create and edit forms share server-side validation: names are required and limited to 80 characters, categories must be one of the listed menu categories, and prices must be greater than $0 and no more than $50 with at most two decimal places. Menu deletion is available only through POST; items referenced by order history are marked unavailable rather than removed.
 
-The homepage specials and cart/order previews read their menu data from SQLite. Unavailable or deleted items are removed from existing session carts when the cart is read.
+The homepage specials and cart/order previews read their menu data from SQLite. Unavailable or deleted items are removed from existing session carts when the cart is read. Checkout rechecks availability under a write transaction and rejects stale/unavailable items without creating an order. Successful checkout commits the order and line items, clears the cart, and redirects with the generated order number. Because the prototype has no authentication, it associates submissions with the first user row for the schema's required `user_id`; the entered customer name is stored separately and shown in order history.
 
-The application does not yet submit orders, generate order IDs, or update kitchen statuses. The repository includes automated route, menu, and staff-form tests; database-backed tests use isolated temporary SQLite databases.
+Order statuses use the lowercase values `received`, `preparing`, `ready`, and `picked up`. Kitchen actions permit only the next status in that sequence, and order history reads the same database records.
+
+The repository includes automated route, menu, checkout, and staff-form tests; database-backed tests use isolated temporary SQLite databases. See [WEEK5_MANUAL_TESTS.md](./WEEK5_MANUAL_TESTS.md) for the eight reproducible manual checks and [WEEK5_SCREENSHOT_CHECKLIST.md](./WEEK5_SCREENSHOT_CHECKLIST.md) for the four evidence screenshots to capture.
 
 ### Existing database schema upgrade
 
@@ -118,6 +121,16 @@ python migrations/add_menu_item_display_fields.py instance/cafe.sqlite
 ```
 
 The migration adds only missing columns, fills blank display fields for the existing sample menu items, and preserves other records and populated values.
+
+### Existing order-status upgrade
+
+Back up an existing database, then normalize its statuses without resetting it:
+
+```powershell
+python migrations/migrate_order_statuses.py instance/cafe.sqlite
+```
+
+The migration maps `Pending` to `received`, normalizes the existing preparing/ready statuses, and maps `Picked Up` or `Completed` to `picked up`. It is safe to rerun. If it encounters an unrecognized status, it stops without partially changing any rows; inspect that status before updating it. New databases receive the allowed lowercase statuses from `schema.sql`.
 
 ## Getting started on Windows
 
@@ -144,7 +157,7 @@ If PowerShell blocks activation, use `.\.venv\Scripts\python.exe -m pip install 
 
 ## Project structure
 
-Key Week 4 application files are organized as follows. Generated or ignored local files such as `.venv/`, `instance/`, and `__pycache__/` are not included.
+Key application and Week 5 evidence-guide files are organized as follows. Generated or ignored local files such as `.venv/`, `instance/`, and `__pycache__/` are not included.
 
 ```text
 .
@@ -154,7 +167,8 @@ Key Week 4 application files are organized as follows. Generated or ignored loca
 ├── app.py
 ├── db.py
 ├── migrations/
-│   └── add_menu_item_display_fields.py
+│   ├── add_menu_item_display_fields.py
+│   └── migrate_order_statuses.py
 ├── requirements.txt
 ├── schema.sql
 ├── static/
@@ -162,6 +176,8 @@ Key Week 4 application files are organized as follows. Generated or ignored loca
 ├── templates/
 │   ├── admin_menu_new.html
 │   ├── ...
+├── WEEK5_MANUAL_TESTS.md
+├── WEEK5_SCREENSHOT_CHECKLIST.md
 └── tests/
     └── test_app.py
 ```
@@ -169,7 +185,7 @@ Key Week 4 application files are organized as follows. Generated or ignored loca
 ## Academic milestones
 
 - **Assignment 1.1 — Prototyping environment:** The repository began with the two-route Flask starter, templates, requirements, ignore rules, and route tests. The student should follow the instructor's evidence and disclosure requirements for any submitted work.
-- **Assignment 1.2 — Café Calle Ocho:** This README documents the chosen concept, assumed problem statement, personas, target scope, exclusions, and user journeys. The current prototype adds SQLite menu integration and staff menu-item creation, editing, and safe deletion; order submission and status updates remain planned.
+- **Assignment 1.2 — Café Calle Ocho:** This README documents the chosen concept, assumed problem statement, personas, target scope, exclusions, and user journeys. The prototype includes SQLite menu integration, staff menu-item management, cart checkout, order history, and kitchen status updates.
 
 ---
 

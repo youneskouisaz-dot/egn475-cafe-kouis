@@ -513,9 +513,12 @@ h3 { margin: 0 0 .7rem; font-size: 1.3rem; }
   margin-bottom: 1rem;
 }
 
-.order-form button[disabled] {
+.order-form button {
   width: 100%;
   margin: 0;
+}
+
+.order-form button:disabled {
   opacity: .65;
 }
 
@@ -584,7 +587,7 @@ h3 { margin: 0 0 .7rem; font-size: 1.3rem; }
 
 .kitchen-columns {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   align-items: start;
   gap: .9rem;
 }
@@ -675,7 +678,7 @@ h3 { margin: 0 0 .7rem; font-size: 1.3rem; }
   text-align: center;
 }
 
-.status-pending {
+.status-received {
   background: #f3ead6;
 }
 
@@ -685,6 +688,32 @@ h3 { margin: 0 0 .7rem; font-size: 1.3rem; }
 
 .status-ready {
   background: #e7f0e5;
+}
+
+.status-picked-up {
+  background-image: repeating-linear-gradient(135deg, #fff 0, #fff 5px, #e8e8e8 5px, #e8e8e8 7px);
+}
+
+.kitchen-ticket form {
+  margin: .65rem 0 0;
+}
+
+.cafe-page .kitchen-ticket button {
+  width: 100%;
+  min-height: 2.4rem;
+  margin: 0;
+  padding: .35rem .65rem;
+  border: 2px solid #171717;
+  border-radius: .7rem;
+  color: #171717;
+  background: #fff;
+  box-shadow: 0 2px 0 #171717;
+  font-family: inherit;
+  font-weight: 700;
+}
+
+.cafe-page .kitchen-ticket button:hover {
+  background: #f4f4f4;
 }
 
 .empty-kitchen-column {
@@ -815,10 +844,6 @@ h3 { margin: 0 0 .7rem; font-size: 1.3rem; }
   background: #e7f0e5;
 }
 
-.status-completed {
-  background-image: repeating-linear-gradient(135deg, #fff 0, #fff 5px, #e8e8e8 5px, #e8e8e8 7px);
-}
-
 .cafe-page .back-link {
   min-height: 3.25rem;
   padding: .65rem 1.5rem;
@@ -843,6 +868,10 @@ footer {
   .card p { min-height: auto; }
   .site-header { align-items: flex-start; flex-direction: column; }
   .main-nav { width: 100%; justify-content: flex-start; }
+}
+
+@media (max-width: 1000px) {
+  .kitchen-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 760px) {
