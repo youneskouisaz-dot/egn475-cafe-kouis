@@ -416,6 +416,23 @@ h3 { margin: 0 0 .7rem; font-size: 1.3rem; }
   background-image: repeating-linear-gradient(135deg, #fff 0, #fff 8px, #f3f3f3 8px, #f3f3f3 10px);
 }
 
+.form-errors {
+  margin: 0 0 1.25rem;
+  padding: 1rem 1.1rem;
+  border: 2px solid #9a3030;
+  border-radius: 1rem;
+  background: #fff4f4;
+}
+
+.form-errors p {
+  margin: 0;
+  font-weight: 700;
+}
+
+.form-errors ul {
+  margin-bottom: 0;
+}
+
 .order-form,
 .order-cart-summary {
   margin: 0 0 1.5rem;

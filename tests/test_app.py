@@ -6,7 +6,67 @@ import unittest
 from pathlib import Path
 
 import db
-from app import app
+from app import MENU_CATEGORIES, app, validate_item
+
+
+class MenuItemValidationTests(unittest.TestCase):
+    def test_validate_item_accepts_allowed_categories_and_price_boundaries(self):
+        for category in MENU_CATEGORIES:
+            for price in ("0.01", "50", "50.00"):
+                with self.subTest(category=category, price=price):
+                    self.assertEqual(
+                        validate_item(
+                            {
+                                "name": "Valid item",
+                                "category": category,
+                                "price": price,
+                            }
+                        ),
+                        [],
+                    )
+
+        self.assertEqual(
+            validate_item(
+                {
+                    "name": "x" * 80,
+                    "category": "Breakfast",
+                    "price": "12.3400",
+                }
+            ),
+            [],
+        )
+
+    def test_validate_item_rejects_invalid_name_category_and_price(self):
+        cases = (
+            ({"name": "  ", "category": "Hot Drinks", "price": "1.00"},
+             "Menu item name is required."),
+            ({"name": "x" * 81, "category": "Hot Drinks", "price": "1.00"},
+             "80 characters or fewer."),
+            ({"name": "Valid", "category": "Other", "price": "1.00"},
+             "valid menu item category."),
+            ({"name": "Valid", "category": "Hot Drinks", "price": "0"},
+             "greater than $0."),
+            ({"name": "Valid", "category": "Hot Drinks", "price": "50.01"},
+             "no more than $50."),
+            ({"name": "Valid", "category": "Hot Drinks", "price": "nope"},
+             "valid price"),
+            ({"name": "Valid", "category": "Hot Drinks", "price": "NaN"},
+             "finite amount"),
+            ({"name": "Valid", "category": "Hot Drinks", "price": "1.001"},
+             "no more than two decimal places."),
+            (
+                {"name": "Valid", "category": "Hot Drinks", "price": "1e-999999999"},
+                "no more than two decimal places.",
+            ),
+        )
+
+        for form, expected_error in cases:
+            with self.subTest(form=form):
+                errors = validate_item(form)
+                self.assertTrue(
+                    any(expected_error in error for error in errors),
+                    errors,
+                )
 
 
 class CafeRouteTests(unittest.TestCase):
@@ -194,15 +254,20 @@ class CafeRouteTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertIn(
-            b'name="name" type="text" required value="Caf\xc3\xa9 con Leche"',
+            b'name="name" type="text" maxlength="80" required '
+            b'value="Caf\xc3\xa9 con Leche"',
             response.data,
         )
         self.assertIn(
-            b'name="category" type="text" required value="Hot Drinks"',
+            b'<select id="item-category" name="category" required>',
             response.data,
         )
         self.assertIn(
-            b'name="price" type="number" min="0" step="0.01" '
+            b'<option value="Hot Drinks" selected>Hot Drinks</option>',
+            response.data,
+        )
+        self.assertIn(
+            b'name="price" type="number" min="0.01" max="50" step="0.01" '
             b'inputmode="decimal" required value="3.50"',
             response.data,
         )
@@ -218,7 +283,7 @@ class CafeRouteTests(unittest.TestCase):
             "/items/1/edit",
             data={
                 "name": "Café con Leche Especial",
-                "category": "Specials",
+                "category": "Sandwiches",
                 "price": "4.25",
                 "description": "Coffee with extra steamed milk.",
                 "icon": "☕️",
@@ -228,7 +293,10 @@ class CafeRouteTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.headers["Location"], "/menu")
         with self.client.session_transaction() as session:
-            self.assertIn(("message", "Café con Leche Especial updated."), session["_flashes"])
+            self.assertIn(
+                ("message", "Café con Leche Especial updated."),
+                session["_flashes"],
+            )
         with sqlite3.connect(app.config["DATABASE"]) as connection:
             item = connection.execute(
                 "SELECT name, category, price_cents, description, icon, available "
@@ -239,7 +307,7 @@ class CafeRouteTests(unittest.TestCase):
             item,
             (
                 "Café con Leche Especial",
-                "Specials",
+                "Sandwiches",
                 425,
                 "Coffee with extra steamed milk.",
                 "☕️",
@@ -262,8 +330,11 @@ class CafeRouteTests(unittest.TestCase):
         )
 
         self.assertEqual(response.status_code, 400)
+        self.assertIn(b"Choose a valid menu item category.", response.data)
+        self.assertIn(b"Price must have no more than two decimal places.", response.data)
         self.assertIn(b'value="Updated Name"', response.data)
         self.assertIn(b'value="Updated Category"', response.data)
+        self.assertIn(b'<option value="Updated Category" selected>Updated Category</option>', response.data)
         self.assertIn(b'value="1.234"', response.data)
         self.assertIn(b"Submitted description", response.data)
         self.assertIn("🧁".encode(), response.data)
@@ -351,14 +422,36 @@ class CafeRouteTests(unittest.TestCase):
             ).fetchone()[0]
         self.assertEqual(count, 9)
 
+    def test_admin_menu_form_displays_all_errors_and_preserves_submitted_values(self):
+        long_name = "x" * 81
+        response = self.client.post(
+            "/admin/menu/new",
+            data={
+                "name": long_name,
+                "category": "Specials",
+                "price": "0",
+                "description": "Keep this description",
+                "icon": "🧁",
+            },
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn(b"80 characters or fewer.", response.data)
+        self.assertIn(b"Choose a valid menu item category.", response.data)
+        self.assertIn(b"Price must be greater than $0.", response.data)
+        self.assertIn(long_name.encode(), response.data)
+        self.assertIn(b'<option value="Specials" selected>Specials</option>', response.data)
+        self.assertIn(b"Keep this description", response.data)
+        self.assertIn("🧁".encode(), response.data)
+
     def test_admin_menu_form_rejects_invalid_or_negative_prices(self):
-        for price in ("-0.01", "1.234", "not-a-price", "NaN"):
+        for price in ("-0.01", "0", "50.01", "1.234", "not-a-price", "NaN"):
             with self.subTest(price=price):
                 response = self.client.post(
                     "/admin/menu/new",
                     data={
                         "name": "Invalid Price Item",
-                        "category": "Specials",
+                        "category": "Hot Drinks",
                         "price": price,
                     },
                 )
@@ -376,7 +469,7 @@ class CafeRouteTests(unittest.TestCase):
             "/admin/menu/new",
             data={
                 "name": injected_name,
-                "category": "Specials",
+                "category": "Hot Drinks",
                 "price": "1.00",
             },
         )

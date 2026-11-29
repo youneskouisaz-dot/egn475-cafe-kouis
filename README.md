@@ -103,6 +103,8 @@ These are the **must-have features for the planned prototype**. Some are impleme
 | `/cart`, `/order/new` | Maintain a session cart and render a display-only order preview. |
 | `/kitchen`, `/orders` | Render static sample kitchen tickets and order history. |
 
+The create and edit forms share server-side validation: names are required and limited to 80 characters, categories must be one of the listed menu categories, and prices must be greater than $0 and no more than $50 with at most two decimal places.
+
 The application does not yet submit orders, generate order IDs, or update kitchen statuses. The repository includes automated route, menu, and staff-form tests; database-backed tests use isolated temporary SQLite databases.
 
 ### Existing database schema upgrade

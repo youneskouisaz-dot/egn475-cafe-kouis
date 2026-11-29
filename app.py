@@ -12,6 +12,14 @@ os.makedirs(app.instance_path, exist_ok=True)
 app.config["DATABASE"] = os.path.join(app.instance_path, "cafe.sqlite")
 db.init_app(app)
 
+MENU_CATEGORIES = (
+    "Hot Drinks",
+    "Cold Drinks",
+    "Sandwiches",
+    "Pastries",
+    "Breakfast",
+)
+
 SAMPLE_ITEMS = [
     {
         "id": 1,
@@ -269,29 +277,17 @@ def item_detail(item_id):
 @app.route("/admin/menu/new", methods=("GET", "POST"))
 def admin_menu_new():
     if request.method == "GET":
-        return render_template(
-            "admin_menu_new.html",
-            page_title="Add Menu Item | Café Calle Ocho",
-            form_data={},
-        )
+        return _render_admin_menu_form({})
+
+    errors = validate_item(request.form)
+    if errors:
+        return _render_admin_menu_form(request.form, errors), 400
 
     name = request.form.get("name", "").strip()
     category = request.form.get("category", "").strip()
     description = request.form.get("description", "").strip()
     icon = request.form.get("icon", "").strip()
-
-    if not name:
-        flash("Menu item name is required.")
-        return _render_admin_menu_form(request.form), 400
-    if not category:
-        flash("Menu item category is required.")
-        return _render_admin_menu_form(request.form), 400
-
-    try:
-        price_cents = _price_to_cents(request.form.get("price", ""))
-    except ValueError as error:
-        flash(str(error))
-        return _render_admin_menu_form(request.form), 400
+    price_cents = _price_to_cents(request.form.get("price", ""))
 
     database = db.get_db()
     database.execute(
@@ -327,23 +323,15 @@ def edit_item(item_id):
         }
         return _render_edit_item_form(item_id, form_data)
 
+    errors = validate_item(request.form)
+    if errors:
+        return _render_edit_item_form(item_id, request.form, errors), 400
+
     name = request.form.get("name", "").strip()
     category = request.form.get("category", "").strip()
     description = request.form.get("description", "").strip()
     icon = request.form.get("icon", "").strip()
-
-    if not name:
-        flash("Menu item name is required.")
-        return _render_edit_item_form(item_id, request.form), 400
-    if not category:
-        flash("Menu item category is required.")
-        return _render_edit_item_form(item_id, request.form), 400
-
-    try:
-        price_cents = _price_to_cents(request.form.get("price", ""))
-    except ValueError as error:
-        flash(str(error))
-        return _render_edit_item_form(item_id, request.form), 400
+    price_cents = _price_to_cents(request.form.get("price", ""))
 
     database.execute(
         "UPDATE menu_items SET name = ?, category = ?, description = ?, "
@@ -356,20 +344,50 @@ def edit_item(item_id):
     return redirect(url_for("menu"))
 
 
-def _render_admin_menu_form(form_data):
+def validate_item(form):
+    errors = []
+    name = form.get("name", "").strip()
+    category = form.get("category", "").strip()
+
+    if not name:
+        errors.append("Menu item name is required.")
+    elif len(name) > 80:
+        errors.append("Menu item name must be 80 characters or fewer.")
+
+    if category not in MENU_CATEGORIES:
+        errors.append("Choose a valid menu item category.")
+
+    try:
+        price_cents = _price_to_cents(form.get("price", ""))
+    except ValueError as error:
+        errors.append(str(error))
+    else:
+        if price_cents == 0:
+            errors.append("Price must be greater than $0.")
+        elif price_cents > 5000:
+            errors.append("Price must be no more than $50.")
+
+    return errors
+
+
+def _render_admin_menu_form(form_data, errors=()):
     return render_template(
         "admin_menu_new.html",
         page_title="Add Menu Item | Café Calle Ocho",
         form_data=form_data,
+        errors=errors,
+        categories=MENU_CATEGORIES,
     )
 
 
-def _render_edit_item_form(item_id, form_data):
+def _render_edit_item_form(item_id, form_data, errors=()):
     return render_template(
         "edit_item.html",
         page_title="Edit Menu Item | Café Calle Ocho",
         item_id=item_id,
         form_data=form_data,
+        errors=errors,
+        categories=MENU_CATEGORIES,
     )
 
 
@@ -379,17 +397,25 @@ def _price_to_cents(value):
     except InvalidOperation as error:
         raise ValueError("Enter a valid price with up to two decimal places.") from error
 
-    if not price.is_finite() or price < 0:
+    if not price.is_finite():
+        raise ValueError("Price must be a finite amount.")
+    if price < 0:
         raise ValueError("Price must be a nonnegative amount.")
     if price > Decimal(2**63 - 1) / Decimal(100):
         raise ValueError("Price is too large.")
 
-    numerator, denominator = price.as_integer_ratio()
-    cents, remainder = divmod(numerator * 100, denominator)
-    if remainder:
+    _, digits, exponent = price.as_tuple()
+    if price.is_zero():
+        return 0
+
+    while digits[-1] == 0:
+        digits = digits[:-1]
+        exponent += 1
+    if exponent < -2:
         raise ValueError("Price must have no more than two decimal places.")
 
-    return cents
+    coefficient = int("".join(str(digit) for digit in digits))
+    return coefficient * 10 ** (exponent + 2)
 
 
 @app.get("/cart")
