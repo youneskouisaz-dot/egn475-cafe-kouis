@@ -26,6 +26,7 @@
             </form>
             <form action="{{ url_for('cart_add', item_id=item.id) }}" method="post">
               <input type="hidden" name="return_to" value="menu">
+              <input type="hidden" name="quantity" value="1">
               <button class="item-link" type="submit">Add to cart</button>
             </form>
           </div>

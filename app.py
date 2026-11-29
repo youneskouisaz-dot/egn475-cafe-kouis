@@ -20,82 +20,7 @@ MENU_CATEGORIES = (
     "Breakfast",
 )
 
-SAMPLE_ITEMS = [
-    {
-        "id": 1,
-        "name": "Café con Leche",
-        "category": "Hot Drinks",
-        "description": "Cuban coffee with steamed milk.",
-        "price_cents": 350,
-        "icon": "☕",
-    },
-    {
-        "id": 2,
-        "name": "Cuban Sandwich",
-        "category": "Sandwiches",
-        "description": "Roasted pork, ham, Swiss cheese, and pickles.",
-        "price_cents": 850,
-        "icon": "🥪",
-    },
-    {
-        "id": 3,
-        "name": "Guava Pastry",
-        "category": "Pastries",
-        "description": "Flaky pastry filled with sweet guava.",
-        "price_cents": 300,
-        "icon": "🥟",
-    },
-    {
-        "id": 4,
-        "name": "Cortadito",
-        "category": "Hot Drinks",
-        "description": "Cuban espresso balanced with a touch of steamed milk.",
-        "price_cents": 275,
-        "icon": "☕",
-    },
-    {
-        "id": 5,
-        "name": "Medianoche Sandwich",
-        "category": "Sandwiches",
-        "description": "Roast pork, ham, Swiss, and pickles on soft sweet bread.",
-        "price_cents": 875,
-        "icon": "🥪",
-    },
-    {
-        "id": 6,
-        "name": "Mango Batido",
-        "category": "Cold Drinks",
-        "description": "A chilled mango milkshake blended until smooth.",
-        "price_cents": 450,
-        "icon": "🥤",
-    },
-    {
-        "id": 7,
-        "name": "Morning Roast",
-        "category": "Hot Drinks",
-        "description": "Medium-roast coffee with cocoa and caramel notes.",
-        "price_cents": 325,
-        "icon": "☕",
-    },
-    {
-        "id": 8,
-        "name": "Garden Toast",
-        "category": "Breakfast",
-        "description": "Herbed ricotta, seasonal greens, and lemon on sourdough.",
-        "price_cents": 850,
-        "icon": "🍞",
-    },
-    {
-        "id": 9,
-        "name": "Citrus Sparkler",
-        "category": "Cold Drinks",
-        "description": "Fresh orange, lemon, and sparkling water over ice.",
-        "price_cents": 400,
-        "icon": "🍊",
-    },
-]
-
-TODAY_MENU_IDS = {7, 8, 9}
+TODAY_MENU_IDS = (7, 8, 9)
 
 SAMPLE_KITCHEN_ORDERS = [
     {
@@ -172,7 +97,11 @@ SAMPLE_ORDER_HISTORY = [
 @app.get("/")
 def home():
     """Render the cafe landing page."""
-    today_items = [item for item in SAMPLE_ITEMS if item["id"] in TODAY_MENU_IDS]
+    today_items = db.get_db().execute(
+        "SELECT id, name, category, description, icon, price_cents "
+        "FROM menu_items WHERE available = ? AND id IN (?, ?, ?) ORDER BY id",
+        (1, *TODAY_MENU_IDS),
+    ).fetchall()
     return render_template(
         "index.html",
         page_title="Home | Café Calle Ocho",
@@ -217,16 +146,17 @@ def orders():
 @app.get("/order/new")
 def order_new():
     """Render a display-only prototype order form."""
-    cart_quantities = session.get("cart", {})
+    rows = _get_available_menu_items()
+    cart_quantities = _clean_cart_quantities(rows)
     items = [
         {
-            **item,
+            **dict(item),
             "cart_quantity": cart_quantities.get(str(item["id"]), 0),
             "line_total_cents": (
                 item["price_cents"] * cart_quantities.get(str(item["id"]), 0)
             ),
         }
-        for item in SAMPLE_ITEMS
+        for item in rows
     ]
     cart_items = [item for item in items if item["cart_quantity"] > 0]
     cart_total_cents = sum(item["line_total_cents"] for item in cart_items)
@@ -453,12 +383,13 @@ def _price_to_cents(value):
 @app.get("/cart")
 def cart():
     """Render the current session's shopping cart."""
-    cart_quantities = session.get("cart", {})
+    items = _get_available_menu_items()
+    cart_quantities = _clean_cart_quantities(items)
     cart_items = []
-    for item in SAMPLE_ITEMS:
-        quantity = cart_quantities.get(str(item["id"]), 0)
-        if quantity > 0:
-            cart_items.append({**item, "quantity": quantity})
+    for item in items:
+        quantity = cart_quantities.get(str(item["id"]))
+        if quantity is not None:
+            cart_items.append({**dict(item), "quantity": quantity})
 
     total_cents = sum(item["price_cents"] * item["quantity"] for item in cart_items)
     return render_template(
@@ -471,18 +402,35 @@ def cart():
 
 @app.post("/cart/add/<int:item_id>")
 def cart_add(item_id):
-    """Add one menu item to the current session's cart."""
-    item = next((sample for sample in SAMPLE_ITEMS if sample["id"] == item_id), None)
+    """Add a validated quantity of an available menu item to the cart."""
+    items = _get_available_menu_items()
+    cart_quantities = _clean_cart_quantities(items)
+    item = db.get_db().execute(
+        "SELECT id, name FROM menu_items WHERE id = ? AND available = ?",
+        (item_id, 1),
+    ).fetchone()
     if item is None:
         abort(404)
 
-    cart_quantities = session.get("cart", {})
+    quantity = _parse_order_quantity(request.form.get("quantity"))
+    if quantity is None:
+        flash("Enter a whole-number quantity from 1 to 20.")
+        return _redirect_after_cart_add(item_id, request.form.get("return_to"))
+
     item_key = str(item_id)
-    cart_quantities[item_key] = cart_quantities.get(item_key, 0) + 1
+    new_quantity = cart_quantities.get(item_key, 0) + quantity
+    if new_quantity > 20:
+        flash("You can add no more than 20 units of an item to your cart.")
+        return _redirect_after_cart_add(item_id, request.form.get("return_to"))
+
+    cart_quantities[item_key] = new_quantity
     session["cart"] = cart_quantities
     flash(f"{item['name']} added to your cart.")
 
-    return_to = request.form.get("return_to")
+    return _redirect_after_cart_add(item_id, request.form.get("return_to"))
+
+
+def _redirect_after_cart_add(item_id, return_to):
     if return_to == "home":
         return redirect(url_for("home", _anchor="menu"))
     if return_to == "item_detail":
@@ -502,7 +450,48 @@ def cart_remove(item_id):
 @app.context_processor
 def cart_count():
     """Expose the total number of items to the shared navigation."""
-    return {"cart_count": sum(session.get("cart", {}).values())}
+    cart_quantities = _clean_cart_quantities(_get_available_menu_items())
+    return {"cart_count": sum(cart_quantities.values())}
+
+
+def _get_available_menu_items():
+    return db.get_db().execute(
+        "SELECT id, name, category, description, icon, price_cents "
+        "FROM menu_items WHERE available = ? ORDER BY id",
+        (1,),
+    ).fetchall()
+
+
+def _clean_cart_quantities(available_items):
+    stored_quantities = session.get("cart", {})
+    if not isinstance(stored_quantities, dict):
+        stored_quantities = {}
+
+    available_ids = {str(item["id"]) for item in available_items}
+    cart_quantities = {
+        item_id: quantity
+        for item_id, quantity in stored_quantities.items()
+        if item_id in available_ids
+        and type(quantity) is int
+        and 1 <= quantity <= 20
+    }
+    session["cart"] = cart_quantities
+    return cart_quantities
+
+
+def _parse_order_quantity(value):
+    if not isinstance(value, str):
+        return None
+
+    value = value.strip()
+    if not value or not value.isascii() or not value.isdecimal():
+        return None
+
+    try:
+        quantity = int(value)
+    except ValueError:
+        return None
+    return quantity if 1 <= quantity <= 20 else None
 
 
 if __name__ == "__main__":

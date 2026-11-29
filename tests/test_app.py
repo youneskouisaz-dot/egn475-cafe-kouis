@@ -159,17 +159,125 @@ class CafeRouteTests(unittest.TestCase):
         self.assertIn(b"disabled>Submit order (not available)", response.data)
 
     def test_order_form_previews_cart_quantities_and_total(self):
-        self.client.post("/cart/add/1")
-        self.client.post("/cart/add/1")
-        self.client.post("/cart/add/7")
+        self.client.post("/cart/add/1", data={"quantity": "1"})
+        self.client.post("/cart/add/1", data={"quantity": "1"})
+        self.client.post("/cart/add/7", data={"quantity": "1"})
 
         response = self.client.get("/order/new")
 
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'value="1" checked', response.data)
-        self.assertIn(b'name="quantity_1" type="number" min="1" value="2"', response.data)
+        self.assertIn(
+            b'name="quantity_1" type="number" min="1" max="20" value="2"',
+            response.data,
+        )
         self.assertIn(b"Morning Roast", response.data)
         self.assertIn(b"$10.25", response.data)
+
+    def test_home_cart_and_order_form_use_database_menu_data(self):
+        with sqlite3.connect(app.config["DATABASE"]) as connection:
+            connection.execute(
+                "UPDATE menu_items SET name = ?, price_cents = ? WHERE id = ?",
+                ("Database Roast", 525, 7),
+            )
+
+        response = self.client.get("/")
+        self.assertIn(b"Database Roast", response.data)
+        self.assertIn(b"$5.25", response.data)
+        self.assertNotIn(b"Morning Roast", response.data)
+
+        response = self.client.post(
+            "/cart/add/7",
+            data={"quantity": "2", "return_to": "home"},
+        )
+        self.assertEqual(response.status_code, 302)
+        response = self.client.get("/cart")
+        self.assertIn(b"Database Roast", response.data)
+        self.assertIn(b"Quantity: 2", response.data)
+        self.assertIn(b"$10.50", response.data)
+        self.assertIn(b"Database Roast added to your cart.", response.data)
+
+        response = self.client.get("/order/new")
+        self.assertIn(b"Database Roast", response.data)
+        self.assertIn(b"$5.25", response.data)
+        self.assertIn(b"$10.50", response.data)
+
+    def test_cart_add_rejects_invalid_quantities_and_preserves_existing_cart(self):
+        self.client.post("/cart/add/7", data={"quantity": "3"})
+        self.client.post("/cart/add/1", data={"quantity": "2"})
+
+        invalid_submissions = (
+            {},
+            {"quantity": ""},
+            {"quantity": "-1"},
+            {"quantity": "0"},
+            {"quantity": "not-a-number"},
+            {"quantity": "1.5"},
+            {"quantity": "21"},
+            {"quantity": "9" * 5000},
+        )
+        for data in invalid_submissions:
+            with self.subTest(data=data):
+                response = self.client.post("/cart/add/7", data=data)
+                self.assertEqual(response.status_code, 302)
+                with self.client.session_transaction() as session:
+                    self.assertEqual(session["cart"], {"1": 2, "7": 3})
+
+        response = self.client.get("/cart")
+        self.assertIn(b"Enter a whole-number quantity from 1 to 20.", response.data)
+        self.assertIn(b"Quantity: 3", response.data)
+        self.assertIn(b"Quantity: 2", response.data)
+
+    def test_cart_add_enforces_maximum_quantity_across_repeated_additions(self):
+        response = self.client.post(
+            "/cart/add/7",
+            data={"quantity": "20"},
+        )
+        self.assertEqual(response.status_code, 302)
+
+        response = self.client.post(
+            "/cart/add/7",
+            data={"quantity": "1"},
+        )
+        self.assertEqual(response.status_code, 302)
+
+        with self.client.session_transaction() as session:
+            self.assertEqual(session["cart"], {"7": 20})
+        response = self.client.get("/cart")
+        self.assertIn(
+            b"You can add no more than 20 units of an item to your cart.",
+            response.data,
+        )
+        self.assertIn(b"Quantity: 20", response.data)
+
+    def test_cart_add_rejects_unavailable_items_and_cleans_stale_cart_entries(self):
+        self.client.post("/cart/add/6", data={"quantity": "3"})
+        self.client.post("/cart/add/7", data={"quantity": "2"})
+        self.client.post("/cart/add/8", data={"quantity": "1"})
+        self.client.get("/cart")
+
+        with sqlite3.connect(app.config["DATABASE"]) as connection:
+            connection.execute(
+                "UPDATE menu_items SET available = ? WHERE id = ?",
+                (0, 8),
+            )
+            connection.execute("DELETE FROM menu_items WHERE id = ?", (7,))
+
+        response = self.client.post("/cart/add/8", data={"quantity": "1"})
+        self.assertEqual(response.status_code, 404)
+        with self.client.session_transaction() as session:
+            self.assertEqual(session["cart"], {"6": 3})
+
+        response = self.client.get("/cart")
+        self.assertIn(b"Mango Batido", response.data)
+        self.assertIn(b"Quantity: 3", response.data)
+        self.assertNotIn(b"Morning Roast", response.data)
+        self.assertNotIn(b"Garden Toast", response.data)
+
+        response = self.client.get("/order/new")
+        self.assertIn(b"Mango Batido", response.data)
+        self.assertNotIn(b"Morning Roast", response.data)
+        self.assertNotIn(b"Garden Toast", response.data)
 
     def test_home_navigation_links_to_about_page(self):
         response = self.client.get("/")
@@ -566,14 +674,23 @@ class CafeRouteTests(unittest.TestCase):
         self.assertIsNone(row)
 
     def test_cart_adds_items_from_today_and_full_menu_and_removes_items(self):
-        response = self.client.post("/cart/add/7", data={"return_to": "home"})
+        response = self.client.post(
+            "/cart/add/7",
+            data={"return_to": "home", "quantity": "1"},
+        )
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.headers["Location"], "/#menu")
 
-        response = self.client.post("/cart/add/1", data={"return_to": "menu"})
+        response = self.client.post(
+            "/cart/add/1",
+            data={"return_to": "menu", "quantity": "1"},
+        )
         self.assertEqual(response.status_code, 302)
 
-        response = self.client.post("/cart/add/1", data={"return_to": "menu"})
+        response = self.client.post(
+            "/cart/add/1",
+            data={"return_to": "menu", "quantity": "1"},
+        )
         self.assertEqual(response.status_code, 302)
 
         response = self.client.get("/cart")

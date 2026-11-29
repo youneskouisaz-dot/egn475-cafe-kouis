@@ -31,7 +31,7 @@
                 </label>
                 <label class="quantity-field" for="quantity-{{ item.id }}">
                   Qty
-                  <input id="quantity-{{ item.id }}" name="quantity_{{ item.id }}" type="number" min="1" value="{{ item.cart_quantity if item.cart_quantity > 0 else 1 }}">
+                  <input id="quantity-{{ item.id }}" name="quantity_{{ item.id }}" type="number" min="1" max="20" value="{{ item.cart_quantity if item.cart_quantity > 0 else 1 }}">
                 </label>
               </div>
             {% endfor %}

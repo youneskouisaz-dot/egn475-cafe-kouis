@@ -100,10 +100,12 @@ These are the **must-have features for the planned prototype**. Some are impleme
 | `/about` | Renders the existing prototype information page. |
 | `/menu`, `/menu/<int:item_id>` | Read available menu items and item details from SQLite. |
 | `/admin/menu/new`, `/items/<int:item_id>/edit`, `/items/<int:item_id>/delete` | Create or edit menu items, and remove them when safe. Items referenced in order history are instead marked unavailable. Authentication is not enabled. |
-| `/cart`, `/order/new` | Maintain a session cart and render a display-only order preview. |
+| `/cart`, `/order/new` | Build the session cart and display-only order preview from available SQLite menu items. Cart additions accept whole-number quantities from 1 through 20, with a 20-unit per-item cap. |
 | `/kitchen`, `/orders` | Render static sample kitchen tickets and order history. |
 
 The create and edit forms share server-side validation: names are required and limited to 80 characters, categories must be one of the listed menu categories, and prices must be greater than $0 and no more than $50 with at most two decimal places. Menu deletion is available only through POST; items referenced by order history are marked unavailable rather than removed.
+
+The homepage specials and cart/order previews read their menu data from SQLite. Unavailable or deleted items are removed from existing session carts when the cart is read.
 
 The application does not yet submit orders, generate order IDs, or update kitchen statuses. The repository includes automated route, menu, and staff-form tests; database-backed tests use isolated temporary SQLite databases.
 

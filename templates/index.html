@@ -23,6 +23,7 @@
             <span class="price">${{ "%d.%02d"|format(item.price_cents // 100, item.price_cents % 100) }}</span>
             <form action="{{ url_for('cart_add', item_id=item.id) }}" method="post">
               <input type="hidden" name="return_to" value="home">
+              <input type="hidden" name="quantity" value="1">
               <button type="submit">Add to cart</button>
             </form>
           </article>
