@@ -20,6 +20,7 @@
           <div class="item-actions">
             <span class="price">${{ "%d.%02d"|format(item.price_cents // 100, item.price_cents % 100) }}</span>
             <a class="item-link" href="{{ url_for('item_detail', item_id=item.id) }}">Details</a>
+            <a class="item-link" href="{{ url_for('edit_item', item_id=item.id) }}">Edit</a>
             <form action="{{ url_for('cart_add', item_id=item.id) }}" method="post">
               <input type="hidden" name="return_to" value="menu">
               <button class="item-link" type="submit">Add to cart</button>

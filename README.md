@@ -13,7 +13,7 @@
 
 </div>
 
-> **Scope note:** This application began as the Assignment 1.1 Café Kouis starter and now includes the Café Calle Ocho prototype: a SQLite-backed menu, session cart, display-only order and kitchen pages, and an unauthenticated staff menu-item creation form. Order submission, status updates, and authentication are not implemented.
+> **Scope note:** This application began as the Assignment 1.1 Café Kouis starter and now includes the Café Calle Ocho prototype: a SQLite-backed menu, session cart, display-only order and kitchen pages, and unauthenticated staff menu-item creation and editing forms. Order submission, status updates, and authentication are not implemented.
 
 ## Contents
 
@@ -32,7 +32,7 @@
 
 Café Calle Ocho is a proposed small web prototype for a Cuban café in Little Havana, Miami. Its intended workflow connects a customer-facing menu and ordering experience with a simple kitchen order board. Customers would be able to follow an order from placement through pickup, while staff would see clear tickets and status changes.
 
-This repository is an **EGN475 educational project**, not a production ordering service. The current prototype includes a SQLite-backed menu, session cart, sample kitchen and order-history pages, and an unauthenticated staff menu-item form. Order submission and kitchen status updates remain future development.
+This repository is an **EGN475 educational project**, not a production ordering service. The current prototype includes a SQLite-backed menu, session cart, sample kitchen and order-history pages, and unauthenticated staff forms for adding and editing menu items. Order submission and kitchen status updates remain future development.
 
 ## Why Option A
 
@@ -74,7 +74,7 @@ These are the **must-have features for the planned prototype**. Some are impleme
 4. Show an order confirmation with an ID.
 5. Display a kitchen order board.
 6. Update order status through **Received → Preparing → Ready → Picked Up**.
-7. Provide order history and basic menu administration. A menu-item creation form is implemented; authentication and editing or deleting menu items remain future work.
+7. Provide order history and basic menu administration. Menu-item creation and editing forms are implemented; authentication and deleting menu items remain future work.
 
 ### Out of scope
 
@@ -99,7 +99,7 @@ These are the **must-have features for the planned prototype**. Some are impleme
 | `/` | Renders the existing home-page template. |
 | `/about` | Renders the existing prototype information page. |
 | `/menu`, `/menu/<int:item_id>` | Read available menu items and item details from SQLite. |
-| `/admin/menu/new` | Displays a staff menu-item form and saves submitted items to SQLite. Authentication is not enabled. |
+| `/admin/menu/new`, `/items/<int:item_id>/edit` | Display staff forms to create or edit menu items in SQLite. Authentication is not enabled. |
 | `/cart`, `/order/new` | Maintain a session cart and render a display-only order preview. |
 | `/kitchen`, `/orders` | Render static sample kitchen tickets and order history. |
 
@@ -128,7 +128,7 @@ python -m pip install -r requirements.txt
 flask --app app run --debug
 ```
 
-Open <http://127.0.0.1:5000/> for the home page, <http://127.0.0.1:5000/menu> for the database-backed menu, and <http://127.0.0.1:5000/admin/menu/new> for the unauthenticated prototype staff form. An existing database needs the documented additive migration before menu pages or form submissions can use the new display columns. The current app's `app.run(debug=True)` also supports running it directly with `python app.py`.
+Open <http://127.0.0.1:5000/> for the home page, <http://127.0.0.1:5000/menu> for the database-backed menu, and <http://127.0.0.1:5000/admin/menu/new> for the unauthenticated prototype staff form. Edit a menu item from its Edit link on the menu page. An existing database needs the documented additive migration before menu pages or form submissions can use the new display columns. The current app's `app.run(debug=True)` also supports running it directly with `python app.py`.
 
 To run the existing route tests, open another PowerShell terminal in the project folder, activate the environment, and run:
 
@@ -165,7 +165,7 @@ Key Week 4 application files are organized as follows. Generated or ignored loca
 ## Academic milestones
 
 - **Assignment 1.1 — Prototyping environment:** The repository began with the two-route Flask starter, templates, requirements, ignore rules, and route tests. The student should follow the instructor's evidence and disclosure requirements for any submitted work.
-- **Assignment 1.2 — Café Calle Ocho:** This README documents the chosen concept, assumed problem statement, personas, target scope, exclusions, and user journeys. The current Week 4 prototype adds SQLite menu integration and staff menu-item creation; order submission and status updates remain planned.
+- **Assignment 1.2 — Café Calle Ocho:** This README documents the chosen concept, assumed problem statement, personas, target scope, exclusions, and user journeys. The current prototype adds SQLite menu integration and staff menu-item creation and editing; order submission and status updates remain planned.
 
 ---
 

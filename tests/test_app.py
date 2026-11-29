@@ -125,6 +125,7 @@ class CafeRouteTests(unittest.TestCase):
         self.assertIn(b"Caf\xc3\xa9 con Leche", response.data)
         self.assertIn(b"$3.50", response.data)
         self.assertIn(b'href="/menu/1"', response.data)
+        self.assertIn(b'href="/items/1/edit">Edit</a>', response.data)
         self.assertGreaterEqual(response.data.count(b'class="menu-item"'), 6)
 
     def test_menu_uses_available_database_items_in_alphabetical_order(self):
@@ -187,6 +188,98 @@ class CafeRouteTests(unittest.TestCase):
         response = self.client.get("/menu/999")
 
         self.assertEqual(response.status_code, 404)
+
+    def test_edit_item_get_prepopulates_menu_item_fields(self):
+        response = self.client.get("/items/1/edit")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(
+            b'name="name" type="text" required value="Caf\xc3\xa9 con Leche"',
+            response.data,
+        )
+        self.assertIn(
+            b'name="category" type="text" required value="Hot Drinks"',
+            response.data,
+        )
+        self.assertIn(
+            b'name="price" type="number" min="0" step="0.01" '
+            b'inputmode="decimal" required value="3.50"',
+            response.data,
+        )
+        self.assertIn(
+            b'<textarea id="item-description" name="description" rows="3">'
+            b'Cuban coffee with steamed milk.</textarea>',
+            response.data,
+        )
+        self.assertIn('value="☕"'.encode(), response.data)
+
+    def test_edit_item_post_updates_record_and_redirects(self):
+        response = self.client.post(
+            "/items/1/edit",
+            data={
+                "name": "Café con Leche Especial",
+                "category": "Specials",
+                "price": "4.25",
+                "description": "Coffee with extra steamed milk.",
+                "icon": "☕️",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["Location"], "/menu")
+        with self.client.session_transaction() as session:
+            self.assertIn(("message", "Café con Leche Especial updated."), session["_flashes"])
+        with sqlite3.connect(app.config["DATABASE"]) as connection:
+            item = connection.execute(
+                "SELECT name, category, price_cents, description, icon, available "
+                "FROM menu_items WHERE id = ?",
+                (1,),
+            ).fetchone()
+        self.assertEqual(
+            item,
+            (
+                "Café con Leche Especial",
+                "Specials",
+                425,
+                "Coffee with extra steamed milk.",
+                "☕️",
+                1,
+            ),
+        )
+        response = self.client.get("/menu")
+        self.assertIn(b"Caf\xc3\xa9 con Leche Especial", response.data)
+
+    def test_edit_item_validation_preserves_submitted_values(self):
+        response = self.client.post(
+            "/items/1/edit",
+            data={
+                "name": "Updated Name",
+                "category": "Updated Category",
+                "price": "1.234",
+                "description": "Submitted description",
+                "icon": "🧁",
+            },
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn(b'value="Updated Name"', response.data)
+        self.assertIn(b'value="Updated Category"', response.data)
+        self.assertIn(b'value="1.234"', response.data)
+        self.assertIn(b"Submitted description", response.data)
+        self.assertIn("🧁".encode(), response.data)
+        with sqlite3.connect(app.config["DATABASE"]) as connection:
+            item = connection.execute(
+                "SELECT name, price_cents FROM menu_items WHERE id = ?",
+                (1,),
+            ).fetchone()
+        self.assertEqual(item, ("Café con Leche", 350))
+
+    def test_edit_item_for_unknown_id_returns_not_found(self):
+        self.assertEqual(self.client.get("/items/999/edit").status_code, 404)
+        self.assertEqual(
+            self.client.post("/items/999/edit", data={"name": "Missing"}).status_code,
+            404,
+        )
 
     def test_admin_menu_form_get_includes_fields_and_navigation_link(self):
         response = self.client.get("/admin/menu/new")

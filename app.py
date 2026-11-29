@@ -306,10 +306,69 @@ def admin_menu_new():
     return redirect(url_for("menu"))
 
 
+@app.route("/items/<int:item_id>/edit", methods=("GET", "POST"))
+def edit_item(item_id):
+    database = db.get_db()
+    item = database.execute(
+        "SELECT id, name, category, description, icon, price_cents "
+        "FROM menu_items WHERE id = ?",
+        (item_id,),
+    ).fetchone()
+    if item is None:
+        abort(404)
+
+    if request.method == "GET":
+        form_data = {
+            "name": item["name"],
+            "category": item["category"],
+            "description": item["description"],
+            "icon": item["icon"],
+            "price": f"{item['price_cents'] // 100}.{item['price_cents'] % 100:02d}",
+        }
+        return _render_edit_item_form(item_id, form_data)
+
+    name = request.form.get("name", "").strip()
+    category = request.form.get("category", "").strip()
+    description = request.form.get("description", "").strip()
+    icon = request.form.get("icon", "").strip()
+
+    if not name:
+        flash("Menu item name is required.")
+        return _render_edit_item_form(item_id, request.form), 400
+    if not category:
+        flash("Menu item category is required.")
+        return _render_edit_item_form(item_id, request.form), 400
+
+    try:
+        price_cents = _price_to_cents(request.form.get("price", ""))
+    except ValueError as error:
+        flash(str(error))
+        return _render_edit_item_form(item_id, request.form), 400
+
+    database.execute(
+        "UPDATE menu_items SET name = ?, category = ?, description = ?, "
+        "icon = ?, price_cents = ? WHERE id = ?",
+        (name, category, description, icon, price_cents, item_id),
+    )
+    database.commit()
+
+    flash(f"{name} updated.")
+    return redirect(url_for("menu"))
+
+
 def _render_admin_menu_form(form_data):
     return render_template(
         "admin_menu_new.html",
         page_title="Add Menu Item | Café Calle Ocho",
+        form_data=form_data,
+    )
+
+
+def _render_edit_item_form(item_id, form_data):
+    return render_template(
+        "edit_item.html",
+        page_title="Edit Menu Item | Café Calle Ocho",
+        item_id=item_id,
         form_data=form_data,
     )
 
