@@ -344,6 +344,38 @@ def edit_item(item_id):
     return redirect(url_for("menu"))
 
 
+@app.post("/items/<int:item_id>/delete")
+def delete_item(item_id):
+    database = db.get_db()
+    item = database.execute(
+        "SELECT id, name FROM menu_items WHERE id = ?",
+        (item_id,),
+    ).fetchone()
+    if item is None:
+        abort(404)
+
+    order_reference = database.execute(
+        "SELECT 1 FROM order_items WHERE menu_item_id = ? LIMIT 1",
+        (item_id,),
+    ).fetchone()
+    if order_reference is not None:
+        database.execute(
+            "UPDATE menu_items SET available = ? WHERE id = ?",
+            (0, item_id),
+        )
+        database.commit()
+        flash(f"{item['name']} is no longer available because it appears in order history.")
+    else:
+        database.execute(
+            "DELETE FROM menu_items WHERE id = ?",
+            (item_id,),
+        )
+        database.commit()
+        flash(f"{item['name']} deleted from the menu.")
+
+    return redirect(url_for("menu"))
+
+
 def validate_item(form):
     errors = []
     name = form.get("name", "").strip()

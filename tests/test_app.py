@@ -186,6 +186,8 @@ class CafeRouteTests(unittest.TestCase):
         self.assertIn(b"$3.50", response.data)
         self.assertIn(b'href="/menu/1"', response.data)
         self.assertIn(b'href="/items/1/edit">Edit</a>', response.data)
+        self.assertIn(b'action="/items/1/delete" method="post"', response.data)
+        self.assertIn(b"confirm('Delete this item?')", response.data)
         self.assertGreaterEqual(response.data.count(b'class="menu-item"'), 6)
 
     def test_menu_uses_available_database_items_in_alphabetical_order(self):
@@ -248,6 +250,64 @@ class CafeRouteTests(unittest.TestCase):
         response = self.client.get("/menu/999")
 
         self.assertEqual(response.status_code, 404)
+
+    def test_delete_item_without_order_references_permanently_deletes_item(self):
+        response = self.client.post("/items/7/delete")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["Location"], "/menu")
+        with self.client.session_transaction() as session:
+            self.assertIn(
+                ("message", "Morning Roast deleted from the menu."),
+                session["_flashes"],
+            )
+        with sqlite3.connect(app.config["DATABASE"]) as connection:
+            item = connection.execute(
+                "SELECT id FROM menu_items WHERE id = ?",
+                (7,),
+            ).fetchone()
+        self.assertIsNone(item)
+
+    def test_delete_item_with_order_references_marks_item_unavailable(self):
+        response = self.client.post("/items/1/delete")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["Location"], "/menu")
+        with self.client.session_transaction() as session:
+            self.assertIn(
+                (
+                    "message",
+                    "Café con Leche is no longer available because it appears in order history.",
+                ),
+                session["_flashes"],
+            )
+        with sqlite3.connect(app.config["DATABASE"]) as connection:
+            item = connection.execute(
+                "SELECT id, available FROM menu_items WHERE id = ?",
+                (1,),
+            ).fetchone()
+            reference_count = connection.execute(
+                "SELECT COUNT(*) FROM order_items WHERE menu_item_id = ?",
+                (1,),
+            ).fetchone()[0]
+        self.assertEqual(item, (1, 0))
+        self.assertEqual(reference_count, 1)
+
+    def test_delete_item_for_missing_id_returns_not_found(self):
+        response = self.client.post("/items/999/delete")
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_delete_item_get_request_is_not_allowed_and_does_not_delete(self):
+        response = self.client.get("/items/7/delete")
+
+        self.assertEqual(response.status_code, 405)
+        with sqlite3.connect(app.config["DATABASE"]) as connection:
+            item = connection.execute(
+                "SELECT id FROM menu_items WHERE id = ?",
+                (7,),
+            ).fetchone()
+        self.assertEqual(item, (7,))
 
     def test_edit_item_get_prepopulates_menu_item_fields(self):
         response = self.client.get("/items/1/edit")

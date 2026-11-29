@@ -74,7 +74,7 @@ These are the **must-have features for the planned prototype**. Some are impleme
 4. Show an order confirmation with an ID.
 5. Display a kitchen order board.
 6. Update order status through **Received → Preparing → Ready → Picked Up**.
-7. Provide order history and basic menu administration. Menu-item creation and editing forms are implemented; authentication and deleting menu items remain future work.
+7. Provide order history and basic menu administration. Menu-item creation, editing, and safe deletion are implemented; authentication remains future work.
 
 ### Out of scope
 
@@ -99,11 +99,11 @@ These are the **must-have features for the planned prototype**. Some are impleme
 | `/` | Renders the existing home-page template. |
 | `/about` | Renders the existing prototype information page. |
 | `/menu`, `/menu/<int:item_id>` | Read available menu items and item details from SQLite. |
-| `/admin/menu/new`, `/items/<int:item_id>/edit` | Display staff forms to create or edit menu items in SQLite. Authentication is not enabled. |
+| `/admin/menu/new`, `/items/<int:item_id>/edit`, `/items/<int:item_id>/delete` | Create or edit menu items, and remove them when safe. Items referenced in order history are instead marked unavailable. Authentication is not enabled. |
 | `/cart`, `/order/new` | Maintain a session cart and render a display-only order preview. |
 | `/kitchen`, `/orders` | Render static sample kitchen tickets and order history. |
 
-The create and edit forms share server-side validation: names are required and limited to 80 characters, categories must be one of the listed menu categories, and prices must be greater than $0 and no more than $50 with at most two decimal places.
+The create and edit forms share server-side validation: names are required and limited to 80 characters, categories must be one of the listed menu categories, and prices must be greater than $0 and no more than $50 with at most two decimal places. Menu deletion is available only through POST; items referenced by order history are marked unavailable rather than removed.
 
 The application does not yet submit orders, generate order IDs, or update kitchen statuses. The repository includes automated route, menu, and staff-form tests; database-backed tests use isolated temporary SQLite databases.
 
@@ -167,7 +167,7 @@ Key Week 4 application files are organized as follows. Generated or ignored loca
 ## Academic milestones
 
 - **Assignment 1.1 — Prototyping environment:** The repository began with the two-route Flask starter, templates, requirements, ignore rules, and route tests. The student should follow the instructor's evidence and disclosure requirements for any submitted work.
-- **Assignment 1.2 — Café Calle Ocho:** This README documents the chosen concept, assumed problem statement, personas, target scope, exclusions, and user journeys. The current prototype adds SQLite menu integration and staff menu-item creation and editing; order submission and status updates remain planned.
+- **Assignment 1.2 — Café Calle Ocho:** This README documents the chosen concept, assumed problem statement, personas, target scope, exclusions, and user journeys. The current prototype adds SQLite menu integration and staff menu-item creation, editing, and safe deletion; order submission and status updates remain planned.
 
 ---
 
