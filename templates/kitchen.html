@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block body_class %}cafe-page{% endblock %}
+{% block body_class %}cafe-page kitchen-page{% endblock %}
 {% block page_container_class %}cafe-app{% endblock %}
 
 {% block content %}
@@ -31,7 +31,7 @@
                   </header>
                   <ul class="ticket-items">
                     {% for item in order["items"] %}
-                      <li>{{ item.quantity }} × {{ item.name }}</li>
+                      <li><span class="ticket-item-quantity">{{ item.quantity }} ×</span> {{ item.name }}</li>
                     {% endfor %}
                   </ul>
                   <p class="ticket-status status-{{ order.status|replace(' ', '-') }}">
