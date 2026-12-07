@@ -20,14 +20,27 @@
               </div>
               <div class="item-actions">
                 <span class="price">${{ "%d.%02d"|format((item.price_cents * item.quantity) // 100, (item.price_cents * item.quantity) % 100) }}</span>
-                <form action="{{ url_for('cart_remove', item_id=item.id) }}" method="post">
-                  <button class="item-link" type="submit">Remove</button>
-                </form>
+                <div class="cart-item-controls" aria-label="Change {{ item.name }} quantity">
+                  <form action="{{ url_for('cart_remove', item_id=item.id) }}" method="post">
+                    <input type="hidden" name="action" value="decrease">
+                    <button class="item-link" type="submit" aria-label="Decrease {{ item.name }} quantity">−</button>
+                  </form>
+                  <span class="cart-item-quantity">{{ item.quantity }}</span>
+                  <form action="{{ url_for('cart_add', item_id=item.id) }}" method="post">
+                    <input type="hidden" name="quantity" value="1">
+                    <input type="hidden" name="return_to" value="cart">
+                    <button class="item-link" type="submit" aria-label="Increase {{ item.name }} quantity"{% if item.quantity >= 20 %} disabled{% endif %}>+</button>
+                  </form>
+                  <form action="{{ url_for('cart_remove', item_id=item.id) }}" method="post">
+                    <button class="item-link" type="submit">Remove</button>
+                  </form>
+                </div>
               </div>
             </article>
           {% endfor %}
         </section>
         <p class="cart-total">Total: ${{ "%d.%02d"|format(total_cents // 100, total_cents % 100) }}</p>
+        <a class="button" href="{{ url_for('order_new') }}">Proceed to Order</a>
       {% else %}
         <p class="empty-cart">Your cart is empty. Add something from today’s specials or browse the full menu.</p>
       {% endif %}

@@ -14,6 +14,8 @@
       <nav class="main-nav" aria-label="Main navigation">
         <a {% if request.endpoint == 'home' %}class="active"{% endif %} href="{{ url_for('home') }}">Home</a>
         <a {% if request.endpoint in ('menu', 'item_detail') %}class="active"{% endif %} href="{{ url_for('menu') }}">Menu</a>
+        <a {% if request.endpoint in ('cart', 'cart_add', 'cart_remove') %}class="active"{% endif %} href="{{ url_for('cart') }}">Cart <span class="cart-count">{{ cart_count }}</span></a>
+        <a {% if request.endpoint == 'order_new' %}class="active"{% endif %} href="{{ url_for('order_new') }}">Order</a>
         {% if g.user %}
           <a {% if request.endpoint == 'orders' %}class="active"{% endif %} href="{{ url_for('orders') }}">My Orders</a>
           {% if g.user["role"] == "staff" %}

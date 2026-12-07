@@ -679,21 +679,29 @@ def _redirect_after_cart_add(item_id, return_to):
         return redirect(url_for("home", _anchor="menu"))
     if return_to == "item_detail":
         return redirect(url_for("item_detail", item_id=item_id))
+    if return_to == "cart":
+        return redirect(url_for("cart"))
     return redirect(url_for("menu"))
 
 
 @app.post("/cart/remove/<int:item_id>")
 def cart_remove(item_id):
-    """Remove a menu item from the current session's cart."""
-    cart_quantities = session.get("cart", {})
-    if not isinstance(cart_quantities, dict):
-        cart_quantities = {}
+    """Decrease a cart quantity or remove its item entirely."""
+    cart_quantities = _clean_cart_quantities(_get_available_menu_items())
     item_key = str(item_id)
-    removed = item_key in cart_quantities
-    cart_quantities.pop(item_key, None)
-    session["cart"] = cart_quantities
-    if removed:
+    if request.form.get("action") == "decrease":
+        quantity = cart_quantities.get(item_key)
+        if quantity is not None and quantity > 1:
+            cart_quantities[item_key] = quantity - 1
+            flash("Item quantity decreased.")
+        elif quantity is not None:
+            cart_quantities.pop(item_key)
+            flash("Item removed from your cart.")
+    elif item_key in cart_quantities:
+        cart_quantities.pop(item_key)
         flash("Item removed from your cart.")
+
+    session["cart"] = cart_quantities
     return redirect(url_for("cart"))
 
 
