@@ -2,6 +2,7 @@ import os
 import sqlite3
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
+from functools import wraps
 
 from flask import Flask, abort, flash, g, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -30,6 +31,26 @@ NEXT_STATUS = {
     "ready": "picked up",
     "picked up": None,
 }
+
+
+def login_required(view):
+    @wraps(view)
+    def wrapped_view(*args, **kwargs):
+        if g.user is None:
+            return redirect(url_for("login"))
+        return view(*args, **kwargs)
+
+    return wrapped_view
+
+
+def staff_required(view):
+    @wraps(view)
+    def wrapped_view(*args, **kwargs):
+        if g.user is None or g.user["role"] != "staff":
+            abort(403)
+        return view(*args, **kwargs)
+
+    return wrapped_view
 
 
 @app.before_request
@@ -165,6 +186,8 @@ def about():
 
 
 @app.get("/kitchen")
+@login_required
+@staff_required
 def kitchen():
     """Render database orders grouped by their preparation status."""
     orders_by_status = {status: [] for status in NEXT_STATUS}
@@ -179,16 +202,19 @@ def kitchen():
 
 
 @app.get("/orders")
+@login_required
 def orders():
-    """Render the database-backed order history."""
+    """Render the authenticated user's order history."""
     return render_template(
         "orders.html",
-        page_title="Order History | Café Calle Ocho",
-        orders=_get_orders(),
+        page_title="My Orders | Café Calle Ocho",
+        orders=_get_orders(g.user["id"]),
     )
 
 
 @app.post("/orders/<int:order_id>/status")
+@login_required
+@staff_required
 def update_order_status(order_id):
     database = db.get_db()
     order = database.execute(
@@ -217,17 +243,21 @@ def update_order_status(order_id):
     return redirect(url_for("kitchen"))
 
 
-def _get_orders():
+def _get_orders(user_id=None):
+    user_filter = "WHERE orders.user_id = ?" if user_id is not None else ""
+    parameters = (user_id,) if user_id is not None else ()
     rows = db.get_db().execute(
-        """
+        f"""
         SELECT orders.id, orders.customer_name, orders.status, orders.created_at,
                order_items.quantity, menu_items.name AS item_name,
                menu_items.price_cents AS item_price_cents
         FROM orders
         LEFT JOIN order_items ON order_items.order_id = orders.id
         LEFT JOIN menu_items ON menu_items.id = order_items.menu_item_id
+        {user_filter}
         ORDER BY orders.created_at DESC, orders.id DESC, order_items.id
-        """
+        """,
+        parameters,
     ).fetchall()
     orders_by_id = {}
 
@@ -266,6 +296,7 @@ def _get_orders():
 
 
 @app.route("/order/new", methods=("GET", "POST"))
+@login_required
 def order_new():
     """Render the cart and submit an order after validating it server-side."""
     form_data = {"customer_name": request.form.get("customer_name", "")}
@@ -318,17 +349,9 @@ def order_new():
         database.rollback()
         return _render_order_form(form_data, errors=errors, status=400)
 
-    user = database.execute(
-        "SELECT id FROM users ORDER BY id LIMIT 1"
-    ).fetchone()
-    if user is None:
-        database.rollback()
-        errors.append("The order cannot be placed because no customer account exists.")
-        return _render_order_form(form_data, errors=errors, status=400)
-
     order_cursor = database.execute(
         "INSERT INTO orders (user_id, customer_name, status) VALUES (?, ?, ?)",
-        (user["id"], customer_name, "received"),
+        (g.user["id"], customer_name, "received"),
     )
     order_id = order_cursor.lastrowid
     database.executemany(
@@ -408,6 +431,8 @@ def item_detail(item_id):
 
 
 @app.route("/admin/menu/new", methods=("GET", "POST"))
+@login_required
+@staff_required
 def admin_menu_new():
     if request.method == "GET":
         return _render_admin_menu_form({})
@@ -436,6 +461,8 @@ def admin_menu_new():
 
 
 @app.route("/items/<int:item_id>/edit", methods=("GET", "POST"))
+@login_required
+@staff_required
 def edit_item(item_id):
     database = db.get_db()
     item = database.execute(
@@ -478,6 +505,8 @@ def edit_item(item_id):
 
 
 @app.post("/items/<int:item_id>/delete")
+@login_required
+@staff_required
 def delete_item(item_id):
     database = db.get_db()
     item = database.execute(

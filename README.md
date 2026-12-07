@@ -13,7 +13,7 @@
 
 </div>
 
-> **Scope note:** This application began as the Assignment 1.1 Café Kouis starter and now includes the Café Calle Ocho prototype: a SQLite-backed menu, session cart, order submission, database-backed kitchen and order-history pages, account registration and login, and unauthenticated staff menu-item creation, editing, and deletion. Authentication is not yet used to protect routes or filter data.
+> **Scope note:** This application began as the Assignment 1.1 Café Kouis starter and now includes the Café Calle Ocho prototype: a SQLite-backed menu, session cart, order submission, database-backed kitchen and order-history pages, account registration and login, and staff-only menu administration and kitchen actions.
 
 ## Contents
 
@@ -32,7 +32,7 @@
 
 Café Calle Ocho is a proposed small web prototype for a Cuban café in Little Havana, Miami. Its intended workflow connects a customer-facing menu and ordering experience with a simple kitchen order board. Customers would be able to follow an order from placement through pickup, while staff would see clear tickets and status changes.
 
-This repository is an **EGN475 educational project**, not a production ordering service. The current prototype includes a SQLite-backed menu, a validated session cart and checkout, database-backed kitchen and order-history pages, account registration/login/logout, and unprotected staff forms for adding, editing, and safely deleting menu items.
+This repository is an **EGN475 educational project**, not a production ordering service. The current prototype includes a SQLite-backed menu, a validated session cart and checkout, database-backed kitchen and order-history pages, account registration/login/logout, customer-owned order history, and staff-only forms for adding, editing, and safely deleting menu items.
 
 ## Why Option A
 
@@ -74,7 +74,7 @@ These are the **must-have features for the prototype**:
 4. Show an order confirmation with an ID.
 5. Display a kitchen order board.
 6. Update order status through **Received → Preparing → Ready → Picked Up**.
-7. Provide order history and basic menu administration. Menu-item creation, editing, and safe deletion are implemented; registration and login are available, but route protection and ownership filtering remain future work.
+7. Provide order history and basic menu administration. Menu-item creation, editing, and safe deletion are restricted to staff; customers see only their own orders, while staff can view all orders on the kitchen board.
 
 ### Out of scope
 
@@ -100,14 +100,14 @@ These are the **must-have features for the prototype**:
 | `/about` | Renders the existing prototype information page. |
 | `/register`, `/login`, `/logout` | Register a customer account, authenticate a user, and clear the session on logout. |
 | `/menu`, `/menu/<int:item_id>` | Display menu items and item details from SQLite; unavailable items are labeled Sold Out and cannot be ordered. |
-| `/admin/menu/new`, `/items/<int:item_id>/edit`, `/items/<int:item_id>/delete` | Create or edit menu items, and remove them when safe. Items referenced in order history are instead marked unavailable. These routes are not protected by authentication. |
-| `/cart`, `/order/new` | Build and review the session cart, validate customer name and current item availability, and save orders with line items. Cart quantities are whole numbers from 1 through 20, with a 20-unit per-item cap. |
-| `/kitchen`, `/orders` | Display live orders and item details from SQLite. The kitchen board advances orders through received, preparing, ready, and picked up. |
-| `/orders/<int:order_id>/status` | Accepts POST requests for only the next allowed order status; stale or skipped transitions are rejected. |
+| `/admin/menu/new`, `/items/<int:item_id>/edit`, `/items/<int:item_id>/delete` | Staff-only menu management; items referenced in order history are marked unavailable rather than removed. |
+| `/cart`, `/order/new` | Build and review the session cart. Checkout requires login and associates each order with the current user. Cart quantities are whole numbers from 1 through 20, with a 20-unit per-item cap. |
+| `/kitchen`, `/orders` | Staff can view all orders on the kitchen board; authenticated customers and staff see only their own orders on My Orders. |
+| `/orders/<int:order_id>/status` | Staff-only POST action for the next allowed order status; stale or skipped transitions are rejected. |
 
 The create and edit forms share server-side validation: names are required and limited to 80 characters, categories must be one of the listed menu categories, and prices must be greater than $0 and no more than $50 with at most two decimal places. Menu deletion is available only through POST; items referenced by order history are marked unavailable rather than removed.
 
-The homepage specials and cart/order previews read their menu data from SQLite. Unavailable or deleted items are removed from existing session carts when the cart is read. Checkout rechecks availability under a write transaction and rejects stale/unavailable items without creating an order. Successful checkout commits the order and line items, clears the cart, and redirects with the generated order number. Although users can register and log in, checkout is not yet tied to the logged-in user: it continues to associate submissions with the first user row for the schema's required `user_id`; the entered customer name is stored separately and shown in order history.
+The homepage specials and cart/order previews read their menu data from SQLite. Unavailable or deleted items are removed from existing session carts when the cart is read. Checkout rechecks availability under a write transaction and rejects stale/unavailable items without creating an order. Successful checkout commits the order and line items, clears the cart, and redirects with the generated order number. Each new order is linked to the logged-in user; My Orders filters by that user's ID. The staff kitchen board can display all orders.
 
 Order statuses use the lowercase values `received`, `preparing`, `ready`, and `picked up`. Kitchen actions permit only the next status in that sequence, and order history reads the same database records.
 
@@ -147,9 +147,9 @@ python -m flask --app app init-db
 flask --app app run --debug
 ```
 
-`init-db` is for a new development database: it drops and recreates the schema and seed data. Do not run it against an existing database whose contents you need to keep. It creates a development-only staff account with username `staff` and password `dev-staff-password`; these credentials can be used on the login page. Staff/menu/order routes remain unprotected.
+`init-db` is for a new development database: it drops and recreates the schema and seed data. Do not run it against an existing database whose contents you need to keep. It creates a development-only staff account with username `staff` and password `dev-staff-password`; these credentials can be used on the login page. Staff/menu/order routes require staff authorization where applicable.
 
-Open <http://127.0.0.1:5000/> for the home page, <http://127.0.0.1:5000/menu> for the database-backed menu, and <http://127.0.0.1:5000/admin/menu/new> for the unauthenticated prototype staff form. Edit a menu item from its Edit link on the menu page. An existing database needs the documented additive migration before menu pages or form submissions can use the new display columns. The current app's `app.run(debug=True)` also supports running it directly with `python app.py`.
+Open <http://127.0.0.1:5000/> for the home page and <http://127.0.0.1:5000/menu> for the database-backed menu. After logging in with a staff account, staff can manage menu items and use the kitchen board. An existing database needs the documented additive migration before menu pages or form submissions can use the new display columns. The current app's `app.run(debug=True)` also supports running it directly with `python app.py`.
 
 To run the existing route tests, open another PowerShell terminal in the project folder, activate the environment, and run:
 
