@@ -678,15 +678,17 @@ h3 { margin: 0 0 .7rem; font-size: 1.3rem; }
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   align-items: start;
-  gap: .9rem;
+  gap: 1.25rem;
 }
 
 .kitchen-column {
+  min-width: 0;
   min-height: 20rem;
   margin: 0;
   padding: 0 0 .25rem;
   border: 2px solid #171717;
   border-radius: 1.2rem;
+  background: #fffdf9;
   box-shadow: 0 2px 0 #171717;
   overflow: hidden;
 }
@@ -715,19 +717,25 @@ h3 { margin: 0 0 .7rem; font-size: 1.3rem; }
 }
 
 .kitchen-ticket {
-  margin: .85rem .65rem;
-  padding: .8rem;
+  margin: 1rem .75rem;
+  padding: 1rem;
   border: 2px solid #171717;
   border-radius: 1rem;
+  background: #fff;
   box-shadow: 0 2px 0 #171717;
 }
 
 .ticket-heading {
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: .5rem;
-  margin-bottom: .45rem;
+  margin-bottom: .65rem;
+}
+
+.ticket-heading > div {
+  min-width: 0;
 }
 
 .ticket-heading h3 {
@@ -738,6 +746,7 @@ h3 { margin: 0 0 .7rem; font-size: 1.3rem; }
 .ticket-customer {
   margin: .2rem 0 0;
   font-size: .9rem;
+  overflow-wrap: anywhere;
 }
 
 .ticket-time {
@@ -748,13 +757,15 @@ h3 { margin: 0 0 .7rem; font-size: 1.3rem; }
 }
 
 .ticket-items {
-  margin: 0 0 .75rem;
+  margin: 0 0 1rem;
   padding-left: 1.2rem;
   font-size: .95rem;
+  line-height: 1.5;
 }
 
 .ticket-items li {
   margin-bottom: .15rem;
+  overflow-wrap: anywhere;
 }
 
 .ticket-status {
@@ -962,7 +973,7 @@ footer {
   .main-nav { width: 100%; justify-content: flex-start; }
 }
 
-@media (max-width: 1000px) {
+@media (max-width: 1100px) {
   .kitchen-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
