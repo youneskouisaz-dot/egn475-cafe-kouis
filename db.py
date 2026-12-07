@@ -2,6 +2,11 @@ import sqlite3
 
 import click
 from flask import current_app, g
+from werkzeug.security import generate_password_hash
+
+
+DEVELOPMENT_STAFF_USERNAME = "staff"
+DEVELOPMENT_STAFF_PASSWORD = "dev-staff-password"
 
 
 def get_db():
@@ -23,6 +28,16 @@ def close_db(error=None):
 def init_db():
     with current_app.open_resource("schema.sql") as schema_file:
         get_db().executescript(schema_file.read().decode("utf8"))
+    database = get_db()
+    database.execute(
+        "INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)",
+        (
+            DEVELOPMENT_STAFF_USERNAME,
+            generate_password_hash(DEVELOPMENT_STAFF_PASSWORD, method="scrypt"),
+            "staff",
+        ),
+    )
+    database.commit()
 
 
 @click.command("init-db")

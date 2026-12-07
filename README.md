@@ -142,8 +142,11 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
+python -m flask --app app init-db
 flask --app app run --debug
 ```
+
+`init-db` is for a new development database: it drops and recreates the schema and seed data. Do not run it against an existing database whose contents you need to keep. It creates a development-only staff account with username `staff` and password `dev-staff-password`; authentication routes are not implemented yet, so the credentials cannot currently be used to log in.
 
 Open <http://127.0.0.1:5000/> for the home page, <http://127.0.0.1:5000/menu> for the database-backed menu, and <http://127.0.0.1:5000/admin/menu/new> for the unauthenticated prototype staff form. Edit a menu item from its Edit link on the menu page. An existing database needs the documented additive migration before menu pages or form submissions can use the new display columns. The current app's `app.run(debug=True)` also supports running it directly with `python app.py`.
 

@@ -1,5 +1,4 @@
 import os
-import secrets
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
@@ -8,7 +7,7 @@ from flask import Flask, abort, flash, redirect, render_template, request, sessi
 import db
 
 app = Flask(__name__)
-app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
+app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev")
 os.makedirs(app.instance_path, exist_ok=True)
 app.config["DATABASE"] = os.path.join(app.instance_path, "cafe.sqlite")
 db.init_app(app)
