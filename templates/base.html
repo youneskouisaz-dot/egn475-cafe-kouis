@@ -13,22 +13,19 @@
       <a class="brand" href="{{ url_for('home') }}">Café Calle Ocho</a>
       <nav class="main-nav" aria-label="Main navigation">
         <a {% if request.endpoint == 'home' %}class="active"{% endif %} href="{{ url_for('home') }}">Home</a>
-        <a {% if request.endpoint == 'about' %}class="active"{% endif %} href="{{ url_for('about') }}">About</a>
         <a {% if request.endpoint in ('menu', 'item_detail') %}class="active"{% endif %} href="{{ url_for('menu') }}">Menu</a>
-        <a {% if request.endpoint in ('cart', 'cart_add', 'cart_remove') %}class="active"{% endif %} href="{{ url_for('cart') }}">Cart <span class="cart-count">{{ cart_count }}</span></a>
-        <a {% if request.endpoint == 'order_new' %}class="active"{% endif %} href="{{ url_for('order_new') }}">Order Form</a>
         {% if g.user %}
           <a {% if request.endpoint == 'orders' %}class="active"{% endif %} href="{{ url_for('orders') }}">My Orders</a>
           {% if g.user["role"] == "staff" %}
             <a {% if request.endpoint == 'kitchen' %}class="active"{% endif %} href="{{ url_for('kitchen') }}">Kitchen Board</a>
-            <a {% if request.endpoint == 'admin_menu_new' %}class="active"{% endif %} href="{{ url_for('admin_menu_new') }}">Add Menu Item</a>
+            <a {% if request.endpoint in ('admin_menu_new', 'edit_item', 'delete_item') %}class="active"{% endif %} href="{{ url_for('admin_menu_new') }}">Menu Admin</a>
           {% endif %}
           <form class="nav-logout-form" method="post" action="{{ url_for('logout') }}">
-            <button class="nav-logout-button" type="submit">Log out ({{ g.user["username"] }})</button>
+            <button class="nav-logout-button" type="submit">Logout</button>
           </form>
         {% else %}
-          <a {% if request.endpoint == 'login' %}class="active"{% endif %} href="{{ url_for('login') }}">Log In</a>
           <a {% if request.endpoint == 'register' %}class="active"{% endif %} href="{{ url_for('register') }}">Register</a>
+          <a {% if request.endpoint == 'login' %}class="active"{% endif %} href="{{ url_for('login') }}">Login</a>
         {% endif %}
       </nav>
     </header>
@@ -43,7 +40,7 @@
       {% endif %}
     {% endwith %}
 
-    <main>
+    <main class="container">
       {% block content %}{% endblock %}
     </main>
 
