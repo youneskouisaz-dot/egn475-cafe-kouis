@@ -311,10 +311,11 @@ def _get_orders(user_id=None):
 @login_required
 def order_new():
     """Render the cart and submit an order after validating it server-side."""
-    form_data = {"customer_name": request.form.get("customer_name", "")}
     if request.method == "GET":
+        form_data = {"customer_name": g.user["username"]}
         return _render_order_form(form_data)
 
+    form_data = {"customer_name": request.form.get("customer_name", "")}
     customer_name = form_data["customer_name"].strip()
     errors = []
     if not customer_name:

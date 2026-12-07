@@ -25,3 +25,31 @@
 ## Student responsibility
 
 The student should review and personalize the assignment answers, disclose AI assistance according to course policy, and capture only their own authentic screenshot evidence.
+
+---
+
+## Week 6 implementation log
+
+**Date:** 2026-12-07
+**Tool:** Copilot SDK assistant in VS Code
+**Repository:** <https://github.com/youneskouisaz-dot/egn475-cafe-kouis>
+
+### Actual assistance performed
+
+1. Inspected the Week 5 Flask routes, database schema and seed data, templates, styles, README, and Git history before making Week 6 changes.
+2. Implemented the Week 6 database and configuration work: constrained user roles to `customer` or `staff`, generated a development staff password hash with Werkzeug scrypt during `init-db`, configured the requested `SECRET_KEY` environment fallback, and expanded Git ignores for environment files. The existing users table, order foreign key, menu seed data, and seeded orders were inspected and preserved.
+3. Added registration, login, and logout routes and templates. Registration validates usernames and password length, stores generated password hashes, assigns new accounts the customer role, and handles duplicate usernames. Login checks hashes, uses a shared invalid-credentials message, and clears the session before setting the authenticated user ID. A request hook loads the user into `g.user`.
+4. Added `login_required` and `staff_required` decorators and applied them to checkout, My Orders, the kitchen board, status updates, and staff menu-management routes. Linked new orders to the authenticated user and filtered My Orders by that user's ID. Staff can view all orders on the kitchen board; customers cannot see other users' orders through My Orders.
+5. Updated role-based navigation and Pico CSS v2 styling, added a custom 404 template and handler, and improved mobile navigation/form/table behavior. The Pico CSS v2 CDN reference was already present when this work began.
+6. Reviewed the Week 5 cart and checkout implementation and Git history. Restored Cart and Order navigation links, increment/decrement and remove controls in the cart, and the checkout link while reusing existing endpoints, server-side quantity validation, cart totals, authentication, user association, and kitchen status workflow. No simulated-payment implementation was found in the application source or inspected Git history, so none was added.
+7. Updated README descriptions to match the authentication, authorization, ownership, and navigation changes.
+
+### Files changed during this work
+
+`.gitignore`, `README.md`, `app.py`, `db.py`, `schema.sql`, `static/style.css`, `templates/404.html`, `templates/admin_menu_new.html`, `templates/base.html`, `templates/cart.html`, `templates/edit_item.html`, `templates/login.html`, `templates/menu.html`, `templates/order_new.html`, `templates/orders.html`, and `templates/register.html`.
+
+### Validation and work not performed
+
+- Ran `git diff --check` during implementation and parsed Python and Jinja templates for syntax; those checks passed.
+- Did not run automated tests, initialize/reset/migrate the database, or commit changes, as requested.
+- Did not implement route protection beyond the specified Week 6 scope, payment processing, or any payment simulation absent from the existing project.
