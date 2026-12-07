@@ -82,6 +82,25 @@ body {
   background: var(--leaf);
 }
 
+.main-nav .nav-logout-form { margin: 0; }
+
+.main-nav .nav-logout-button {
+  min-height: 2.5rem;
+  padding: .45rem .9rem;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  font-family: Arial, sans-serif;
+  font-size: .9rem;
+  font-weight: 700;
+}
+
+.main-nav .nav-logout-button:hover {
+  border-color: var(--gold);
+  background: #f7ead5;
+}
+
 main { width: min(1120px, 92%); margin: 0 auto; }
 
 .hero {

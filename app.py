@@ -1,8 +1,10 @@
 import os
+import sqlite3
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
-from flask import Flask, abort, flash, redirect, render_template, request, session, url_for
+from flask import Flask, abort, flash, g, redirect, render_template, request, session, url_for
+from werkzeug.security import check_password_hash, generate_password_hash
 
 import db
 
@@ -28,6 +30,117 @@ NEXT_STATUS = {
     "ready": "picked up",
     "picked up": None,
 }
+
+
+@app.before_request
+def load_logged_in_user():
+    user_id = session.get("user_id")
+    if user_id is None:
+        g.user = None
+        return
+
+    g.user = db.get_db().execute(
+        "SELECT id, username, role FROM users WHERE id = ?",
+        (user_id,),
+    ).fetchone()
+
+
+@app.route("/register", methods=("GET", "POST"))
+def register():
+    form_data = {"username": request.form.get("username", "")}
+    errors = []
+
+    if request.method == "POST":
+        username = form_data["username"].strip()
+        password = request.form.get("password", "")
+
+        if not username:
+            errors.append("Username is required.")
+        elif len(username) > 80:
+            errors.append("Username must be 80 characters or fewer.")
+        if len(password) < 8:
+            errors.append("Password must be at least 8 characters long.")
+
+        if errors:
+            return _render_registration_form(
+                {"username": username}, errors=errors, status=400
+            )
+
+        database = db.get_db()
+        try:
+            database.execute(
+                "INSERT INTO users (username, password_hash, role) "
+                "VALUES (?, ?, ?)",
+                (
+                    username,
+                    generate_password_hash(password, method="scrypt"),
+                    "customer",
+                ),
+            )
+            database.commit()
+        except sqlite3.IntegrityError:
+            database.rollback()
+            return _render_registration_form(
+                {"username": username},
+                errors=["That username is taken."],
+                status=400,
+            )
+
+        flash("Your account was created. You can now log in.")
+        return redirect(url_for("login"))
+
+    return _render_registration_form(form_data)
+
+
+def _render_registration_form(form_data, errors=(), status=200):
+    return (
+        render_template(
+            "register.html",
+            page_title="Create Account | Café Calle Ocho",
+            form_data=form_data,
+            errors=errors,
+        ),
+        status,
+    )
+
+
+@app.route("/login", methods=("GET", "POST"))
+def login():
+    error = None
+    if request.method == "POST":
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+        user = db.get_db().execute(
+            "SELECT id, password_hash FROM users WHERE username = ?",
+            (username,),
+        ).fetchone()
+
+        try:
+            password_matches = (
+                user is not None
+                and check_password_hash(user["password_hash"], password)
+            )
+        except ValueError:
+            password_matches = False
+
+        if not password_matches:
+            error = "Invalid username or password."
+        else:
+            session.clear()
+            session["user_id"] = user["id"]
+            return redirect(url_for("home"))
+
+    return render_template(
+        "login.html",
+        page_title="Log In | Café Calle Ocho",
+        error=error,
+    )
+
+
+@app.post("/logout")
+def logout():
+    session.clear()
+    return redirect(url_for("home"))
 
 
 @app.get("/")

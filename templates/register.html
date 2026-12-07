@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+
+{% block body_class %}cafe-page{% endblock %}
+{% block page_container_class %}cafe-app{% endblock %}
+
+{% block content %}
+      <div class="menu-heading-row">
+        <h1>Create an Account</h1>
+      </div>
+
+      {% if errors %}
+      <div class="form-errors" role="alert">
+        <p>Please correct the following:</p>
+        <ul>
+          {% for error in errors %}
+          <li>{{ error }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+
+      <form class="order-form" method="post" action="{{ url_for('register') }}">
+        <label for="username">Username</label>
+        <input id="username" name="username" type="text" maxlength="80"
+               autocomplete="username" required value="{{ form_data.get('username', '') }}">
+
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" minlength="8"
+               autocomplete="new-password" required>
+
+        <button type="submit">Create Account</button>
+      </form>
+{% endblock %}

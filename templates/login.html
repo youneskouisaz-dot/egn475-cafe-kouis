@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+
+{% block body_class %}cafe-page{% endblock %}
+{% block page_container_class %}cafe-app{% endblock %}
+
+{% block content %}
+      <div class="menu-heading-row">
+        <h1>Log In</h1>
+      </div>
+
+      {% if error %}
+      <div class="form-errors" role="alert">
+        <p>{{ error }}</p>
+      </div>
+      {% endif %}
+
+      <form class="order-form" method="post" action="{{ url_for('login') }}">
+        <label for="username">Username</label>
+        <input id="username" name="username" type="text" autocomplete="username" required>
+
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password"
+               autocomplete="current-password" required>
+
+        <button type="submit">Log In</button>
+      </form>
+{% endblock %}

@@ -20,6 +20,14 @@
         <a {% if request.endpoint == 'kitchen' %}class="active"{% endif %} href="{{ url_for('kitchen') }}">Kitchen Board</a>
         <a {% if request.endpoint == 'admin_menu_new' %}class="active"{% endif %} href="{{ url_for('admin_menu_new') }}">Add Menu Item</a>
         <a {% if request.endpoint == 'orders' %}class="active"{% endif %} href="{{ url_for('orders') }}">Order History</a>
+        {% if g.user %}
+          <form class="nav-logout-form" method="post" action="{{ url_for('logout') }}">
+            <button class="nav-logout-button" type="submit">Log out ({{ g.user["username"] }})</button>
+          </form>
+        {% else %}
+          <a {% if request.endpoint == 'login' %}class="active"{% endif %} href="{{ url_for('login') }}">Log In</a>
+          <a {% if request.endpoint == 'register' %}class="active"{% endif %} href="{{ url_for('register') }}">Register</a>
+        {% endif %}
       </nav>
     </header>
 
